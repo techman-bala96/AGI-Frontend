@@ -1,0 +1,16 @@
+# dependencies
+/node_modules
+/.pnp
+.pnp.*
+.yarn/*
+# next
+/.next/
+/out/
+# misc
+.DS_Store
+*.pem
+.env*
+.vercel
+*.tsbuildinfo
+next-env.d.ts
+dump.rdb

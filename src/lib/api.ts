@@ -1,4 +1,4 @@
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1";
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8001/api/v1";
 
 function getToken(): string | null {
   if (typeof window === "undefined") return null;
@@ -102,7 +102,7 @@ export async function updateAlbum(albumId: number, data: { title?: string; sheet
 // ----- Templates (Page 3) -----
 export async function getAvailableTemplates(albumId: number): Promise<
   Array<{
-    id: number;
+    id: string;
     preview_image_url?: string;
     min_sheets: number;
     max_sheets: number;
@@ -118,11 +118,11 @@ export async function getAvailableTemplates(albumId: number): Promise<
   return r.json();
 }
 
-export async function selectTemplate(albumId: number, templateId: number): Promise<{ message: string }> {
+export async function selectTemplate(albumId: number, templateId: string): Promise<{ message: string }> {
   const r = await fetch(`${API_BASE}/albums/${albumId}/select-template`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...authHeaders() },
-    body: JSON.stringify({ template_id: templateId }),
+    body: JSON.stringify({ template_id: String(templateId) }),
   });
   if (!r.ok) throw new Error(await r.text());
   return r.json();

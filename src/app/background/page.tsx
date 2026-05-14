@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { setBackgroundConfig } from "@/lib/api";
@@ -46,7 +46,7 @@ const PRESET_COLORS = [
   "#0d9488",
 ];
 
-export default function BackgroundPage() {
+function BackgroundPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const albumId = searchParams.get("albumId");
@@ -150,5 +150,13 @@ export default function BackgroundPage() {
         </form>
       </Card>
     </PageContainer>
+  );
+}
+
+export default function BackgroundPage() {
+  return (
+    <Suspense fallback={null}>
+      <BackgroundPageContent />
+    </Suspense>
   );
 }

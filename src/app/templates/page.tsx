@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { getAvailableTemplates, selectTemplate } from "@/lib/api";
@@ -8,13 +8,13 @@ import { PageContainer } from "@/components/PageContainer";
 import { Card } from "@/components/Card";
 import { PreviewAnimation } from "@/components/PreviewAnimation";
 
-export default function TemplatesPage() {
+function TemplatesPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const albumId = searchParams.get("albumId");
   const [templates, setTemplates] = useState<
     Array<{
-      id: number;
+      id: string;
       preview_image_url?: string;
       preview_frames?: string[];
       preview_sprite_url?: string;
@@ -26,7 +26,7 @@ export default function TemplatesPage() {
       style_tags?: string[];
     }>
   >([]);
-  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -182,5 +182,13 @@ export default function TemplatesPage() {
         </Link>
       </div>
     </PageContainer>
+  );
+}
+
+export default function TemplatesPage() {
+  return (
+    <Suspense fallback={null}>
+      <TemplatesPageContent />
+    </Suspense>
   );
 }

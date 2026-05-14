@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
@@ -22,7 +22,7 @@ const DEFAULT_ROLES = [
   "Siblings",
 ];
 
-export default function FaceRegistrationPage() {
+function FaceRegistrationPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const albumId = searchParams.get("albumId");
@@ -241,5 +241,13 @@ export default function FaceRegistrationPage() {
         </Link>
       </div>
     </PageContainer>
+  );
+}
+
+export default function FaceRegistrationPage() {
+  return (
+    <Suspense fallback={null}>
+      <FaceRegistrationPageContent />
+    </Suspense>
   );
 }

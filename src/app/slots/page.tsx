@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { listAlbumSheets, listIdentities, createSlotRule, getSlotRule, updateSlotRule } from "@/lib/api";
@@ -10,7 +10,7 @@ import { Card } from "@/components/Card";
 const LOGIC_OPS = ["AND", "OR", "NOT", "NAND", "NOR"] as const;
 const POSE_TYPES = ["full_body", "half_body", "close_up"];
 
-export default function SlotRulesPage() {
+function SlotRulesPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const albumId = searchParams.get("albumId");
@@ -347,5 +347,13 @@ export default function SlotRulesPage() {
         </Link>
       </div>
     </PageContainer>
+  );
+}
+
+export default function SlotRulesPage() {
+  return (
+    <Suspense fallback={null}>
+      <SlotRulesPageContent />
+    </Suspense>
   );
 }
