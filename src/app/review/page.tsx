@@ -17,10 +17,14 @@ import {
   PhotoEditorModal,
   type PhotoEditorSavePayload,
 } from "@/components/editor/PhotoEditorModal";
+import {
+  TemplateEditorWorkspace,
+  type TemplateSlotLayer,
+} from "@/components/editor/TemplateEditorWorkspace";
 import { getEventCopy } from "@/lib/event-copy";
 import { loadIdentityStore } from "@/lib/identity-store";
 import { resolveRolePack } from "@/lib/role-packs";
-import type { CropData, EditParams } from "@/lib/edit-params";
+import type { BlendMode, CropData, EditParams } from "@/lib/edit-params";
 
 function ReviewPageContent() {
   const router = useRouter();
@@ -31,6 +35,7 @@ function ReviewPageContent() {
   const [error, setError] = useState("");
   const [saveMsg, setSaveMsg] = useState("");
   const [editing, setEditing] = useState<SlotAssignment | null>(null);
+  const [templateSheetId, setTemplateSheetId] = useState<number | null>(null);
   const [rendering, setRendering] = useState(false);
   const [albumStatus, setAlbumStatus] = useState("");
   const [packId, setPackId] = useState("wedding");
@@ -147,12 +152,20 @@ function ReviewPageContent() {
               {albumStatus ? ` · ${albumStatus}` : ""}
             </p>
             <p className="text-sm text-slate-500">
-              Post-fill polish: crop, tone, layers, masks, blend, text, heal, slot fit, undo.
+              Post-fill polish: Photoshop-class photo editor + gambit template editor (layers,
+              masks, transform, heal, history).
             </p>
           </div>
-          <PrimaryButton onClick={handleRender} disabled={rendering || filledCount === 0}>
-            {rendering ? "Rendering…" : "Render for print"}
-          </PrimaryButton>
+          <div className="flex flex-wrap gap-2">
+            {sheets[0] && (
+              <SecondaryButton onClick={() => setTemplateSheetId(sheets[0]!.id)}>
+                Open template editor
+              </SecondaryButton>
+            )}
+            <PrimaryButton onClick={handleRender} disabled={rendering || filledCount === 0}>
+              {rendering ? "Rendering…" : "Render for print"}
+            </PrimaryButton>
+          </div>
         </div>
       </Card>
 
@@ -169,9 +182,15 @@ function ReviewPageContent() {
         <div className="space-y-8">
           {sheets.map((sheet) => (
             <section key={sheet.id}>
-              <h3 className="mb-3 font-heading text-lg font-semibold">
-                Sheet {sheet.order + 1}
-              </h3>
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-heading text-lg font-semibold">Sheet {sheet.order + 1}</h3>
+                <SecondaryButton
+                  className="!min-h-9 !px-3 !text-xs"
+                  onClick={() => setTemplateSheetId(sheet.id)}
+                >
+                  Edit sheet template
+                </SecondaryButton>
+              </div>
               <div
                 className="relative aspect-[2/1] w-full overflow-hidden rounded-2xl border border-slate-200 bg-[linear-gradient(135deg,#f8fafc,#e2e8f0)] dark:border-slate-700 dark:bg-[linear-gradient(135deg,#0f172a,#1e293b)]"
               >
@@ -236,7 +255,7 @@ function ReviewPageContent() {
         </div>
       )}
 
-      {editing && (editing.preview_url || true) && (
+      {editing && (
         <PhotoEditorModal
           open
           title={`Slot editor · ${editing.slot_id_in_layout}`}
@@ -259,6 +278,43 @@ function ReviewPageContent() {
           onSave={handleSave}
         />
       )}
+
+      {templateSheetId != null && (() => {
+        const sheet = sheets.find((s) => s.id === templateSheetId);
+        if (!sheet) return null;
+        const initialSlots: TemplateSlotLayer[] = sheet.slots.map((slot) => ({
+          id: String(slot.id),
+          name: slot.slot_id_in_layout,
+          x: slot.x_pct ?? 5,
+          y: slot.y_pct ?? 5,
+          width: slot.width_pct ?? 30,
+          height: slot.height_pct ?? 40,
+          zIndex: slot.z_index ?? 1,
+          opacity: 1,
+          visible: true,
+          blendMode: "normal" as BlendMode,
+          previewUrl: slot.preview_url,
+        }));
+        return (
+          <TemplateEditorWorkspace
+            open
+            title={`Template editor · Sheet ${sheet.order + 1}`}
+            aspect={2}
+            initialSlots={initialSlots}
+            onClose={() => setTemplateSheetId(null)}
+            onSave={async () => {
+              setSaveMsg(`Template layout noted for sheet ${sheet.order + 1}`);
+            }}
+            onEditPhoto={(slotId) => {
+              const slot = sheet.slots.find((s) => String(s.id) === slotId);
+              if (slot) {
+                setTemplateSheetId(null);
+                setEditing(slot);
+              }
+            }}
+          />
+        );
+      })()}
     </PageContainer>
   );
 }

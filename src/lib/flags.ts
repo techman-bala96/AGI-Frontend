@@ -17,4 +17,8 @@ export const FLAGS = {
   MOCK_SLOT_INSTRUCTIONS_FALLBACK: process.env.NEXT_PUBLIC_MOCK_SLOT_INSTRUCTIONS === "1",
   /** Enable Wave B editor tools (layers, masks, blend, text, heal) */
   EDITOR_WAVE_B: true,
+  /** Wave C: curves/levels, clone stamp, brush masks, transform, history panel */
+  EDITOR_WAVE_C: true,
+  /** Photoshop-class chrome (tool rail + panels) for photo + template editors */
+  EDITOR_PHOTOSHOP_CHROME: true,
 } as const;

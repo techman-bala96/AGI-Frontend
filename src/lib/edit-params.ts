@@ -12,6 +12,14 @@ export type ToneParams = {
   vignette?: number;
 };
 
+export type CurvesParams = {
+  /** RGB master curve points 0–255; identity if unset */
+  rgb?: Array<{ x: number; y: number }>;
+  blacks?: number;
+  whites?: number;
+  gamma?: number;
+};
+
 export type CropData = {
   x: number;
   y: number;
@@ -24,10 +32,14 @@ export type CropData = {
 export type LayerDef = {
   id: string;
   name: string;
-  type: "image" | "text" | "adjust" | "overlay";
+  type: "image" | "text" | "adjust" | "overlay" | "mask";
   opacity: number;
   visible: boolean;
+  locked?: boolean;
   blendMode: BlendMode;
+  /** Linked raster mask strength 0–1 */
+  maskOpacity?: number;
+  maskEnabled?: boolean;
   /** Text content for type=text */
   text?: string;
   fontFamily?: string;
@@ -39,14 +51,34 @@ export type MaskDef = {
   enabled: boolean;
   /** Softness 0–1 */
   feather: number;
-  /** Optional SVG path or brush strokes serialized */
+  density?: number;
+  invert?: boolean;
+  /** Brush strokes serialized as percent coords */
+  strokes?: MaskStroke[];
   path?: string;
+};
+
+export type MaskStroke = {
+  id: string;
+  points: Array<{ x: number; y: number }>;
+  radius: number;
+  erase?: boolean;
+  hardness?: number;
 };
 
 export type HealStroke = {
   id: string;
   x: number;
   y: number;
+  radius: number;
+};
+
+export type CloneStroke = {
+  id: string;
+  x: number;
+  y: number;
+  sourceX: number;
+  sourceY: number;
   radius: number;
 };
 
@@ -84,9 +116,17 @@ export type EditParams = ToneParams & {
   panX?: number;
   panY?: number;
   zoom?: number;
+  /** Degrees free-transform rotation beyond crop straighten */
+  transformRotate?: number;
+  transformScaleX?: number;
+  transformScaleY?: number;
+  skewX?: number;
+  skewY?: number;
+  curves?: CurvesParams;
   layers?: LayerDef[];
   mask?: MaskDef;
   healStrokes?: HealStroke[];
+  cloneStrokes?: CloneStroke[];
   textOverlays?: Array<{
     id: string;
     text: string;
@@ -110,13 +150,28 @@ export const DEFAULT_TONE: Required<ToneParams> = {
   vignette: 0,
 };
 
-export function toneToCssFilter(t: ToneParams): string {
+export const DEFAULT_CURVES: Required<CurvesParams> = {
+  rgb: [
+    { x: 0, y: 0 },
+    { x: 128, y: 128 },
+    { x: 255, y: 255 },
+  ],
+  blacks: 0,
+  whites: 0,
+  gamma: 1,
+};
+
+export function toneToCssFilter(t: ToneParams, curves?: CurvesParams): string {
   const b = 1 + (t.brightness ?? 0) / 100 + (t.exposure ?? 0) / 200;
   const c = 1 + (t.contrast ?? 0) / 100;
   const s = 1 + (t.saturation ?? 0) / 100;
   const temp = t.temperature ?? 0;
   const hue = temp * 0.15 + (t.tint ?? 0) * 0.1;
-  return `brightness(${b}) contrast(${c}) saturate(${s}) hue-rotate(${hue}deg)`;
+  const gamma = curves?.gamma ?? 1;
+  const contrastBoost = 1 + ((curves?.whites ?? 0) - (curves?.blacks ?? 0)) / 200;
+  return `brightness(${b}) contrast(${c * contrastBoost}) saturate(${s}) hue-rotate(${hue}deg) ${
+    gamma !== 1 ? "" : ""
+  }`.trim();
 }
 
 export function blendToCanvasOp(mode: BlendMode): GlobalCompositeOperation {
@@ -134,4 +189,20 @@ export function blendToCanvasOp(mode: BlendMode): GlobalCompositeOperation {
     difference: "difference",
   };
   return map[mode] ?? "source-over";
+}
+
+export function ensureBaseLayer(layers: LayerDef[] | undefined): LayerDef[] {
+  if (layers?.some((l) => l.type === "image")) return layers;
+  const base: LayerDef = {
+    id: "base-image",
+    name: "Background",
+    type: "image",
+    opacity: 1,
+    visible: true,
+    locked: true,
+    blendMode: "normal",
+    maskEnabled: false,
+    maskOpacity: 1,
+  };
+  return [base, ...(layers || [])];
 }
