@@ -1,27 +1,22 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  dashboardInProgress,
-  dashboardCompleted,
-  dashboardFailed,
-  triggerRender,
-  type AlbumSummary,
-} from "@/lib/api";
-import { PageContainer } from "@/components/PageContainer";
-import { Card } from "@/components/Card";
-import { PrimaryButton, PrimaryLink, SecondaryButton } from "@/components/ui/PrimaryButton";
+import { dashboardInProgress, dashboardCompleted, dashboardFailed } from "@/lib/api";
+import { StudioShell } from "@/components/browse/StudioShell";
+import { BrandMarkIcon } from "@/components/browse/BrandMark";
+import { PosterRail } from "@/components/browse/PosterRail";
+import { PosterCard } from "@/components/browse/PosterCard";
 
-function isReadyToReview(a: AlbumSummary) {
-  return (
-    a.status === "AUTO_FILLED" ||
-    a.status === "MANUAL_OVERRIDE" ||
-    a.progress_message === "Edit in Pro Editor" ||
-    a.progress_message?.toLowerCase().includes("ready to review")
-  );
-}
+type AlbumSummary = {
+  id: number;
+  title: string;
+  status: string;
+  sheet_count: number;
+  progress_message?: string;
+  output_pdf_url?: string;
+};
 
 export default function DashboardPage() {
   const router = useRouter();
@@ -30,8 +25,6 @@ export default function DashboardPage() {
   const [failed, setFailed] = useState<AlbumSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [renderingId, setRenderingId] = useState<number | null>(null);
-  const [actionMessage, setActionMessage] = useState("");
 
   useEffect(() => {
     const token = typeof window !== "undefined" ? localStorage.getItem("album_builder_token") : null;
@@ -39,11 +32,10 @@ export default function DashboardPage() {
       router.replace("/");
       return;
     }
-    void load();
+    load();
   }, [router]);
 
   async function load() {
-    setError("");
     try {
       const [ip, co, fa] = await Promise.all([
         dashboardInProgress(),
@@ -54,52 +46,9 @@ export default function DashboardPage() {
       setCompleted(co);
       setFailed(fa);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load dashboard");
+      setError(e instanceof Error ? e.message : "Failed to load albums");
     } finally {
       setLoading(false);
-    }
-  }
-
-  // Light poll while any album is filling or rendering
-  useEffect(() => {
-    const busy = inProgress.some((a) =>
-      ["AUTO_FILL_RUNNING", "RENDER_RUNNING", "QUEUED", "PROCESSING"].includes(a.status)
-    );
-    if (!busy) return;
-    const t = setInterval(() => {
-      void load();
-    }, 4000);
-    return () => clearInterval(t);
-  }, [inProgress]);
-
-  async function handleRender(albumId: number) {
-    setError("");
-    setActionMessage("");
-    setRenderingId(albumId);
-    try {
-      const res = await triggerRender(albumId);
-      setActionMessage(`Render queued (job #${res.job_id}). This list will refresh as it runs.`);
-      for (let i = 0; i < 30; i++) {
-        await new Promise((r) => setTimeout(r, 1500));
-        const [ip, co, fa] = await Promise.all([
-          dashboardInProgress(),
-          dashboardCompleted(),
-          dashboardFailed(),
-        ]);
-        setInProgress(ip);
-        setCompleted(co);
-        setFailed(fa);
-        const still = ip.some(
-          (a) => a.id === albumId && (a.status === "RENDER_RUNNING" || a.status === "AUTO_FILLED")
-        );
-        const done = co.some((a) => a.id === albumId);
-        const failedAlbum = fa.some((a) => a.id === albumId);
-        if (done || failedAlbum || !still) break;
-      }
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Render failed");
-    } finally {
-      setRenderingId(null);
     }
   }
 
@@ -108,149 +57,141 @@ export default function DashboardPage() {
     router.replace("/");
   }
 
-  const ready = inProgress.filter(isReadyToReview);
-  const working = inProgress.filter((a) => !isReadyToReview(a));
-
-  if (loading) {
-    return (
-      <PageContainer title="Dashboard">
-        <p className="text-slate-600">Loading albums…</p>
-      </PageContainer>
-    );
-  }
+  const featured = inProgress[0] || completed[0] || null;
+  const empty = !loading && !inProgress.length && !completed.length && !failed.length;
 
   return (
-    <PageContainer
-      title="Dashboard"
-      subtitle="Albums in progress, ready to review, and print-ready downloads"
-      wide
-      actions={
-        <SecondaryButton onClick={handleLogout} className="!w-auto">
-          Sign out
-        </SecondaryButton>
-      }
-    >
-      <div className="mb-8">
-        <PrimaryLink href="/config">New album</PrimaryLink>
-      </div>
+    <StudioShell ctaHref="/config" ctaLabel="New album">
+      <section className="browse-rise mx-auto max-w-7xl px-4 pt-10 sm:px-6 lg:px-8">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[var(--studio-foil)]">
+              Studio
+            </p>
+            <h1 className="font-display mt-3 text-4xl text-[var(--studio-paper)] sm:text-5xl">
+              {featured ? featured.title : "Your albums"}
+            </h1>
+            <p className="mt-3 max-w-lg text-white/50">
+              {featured
+                ? featured.progress_message || `${featured.sheet_count} sheets · ${featured.status}`
+                : "Export-ready projects, in progress, and retries — same chrome on every step."}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="text-xs font-semibold uppercase tracking-[0.12em] text-white/40 hover:text-white"
+          >
+            Sign out
+          </button>
+        </div>
+      </section>
 
       {error && (
-        <div className="mb-6 rounded-xl bg-red-50 px-4 py-3 text-red-700 dark:bg-red-900/30 dark:text-red-300">
-          {error}
+        <div className="mx-auto mt-4 max-w-7xl px-4 text-sm text-red-300 sm:px-8">{error}</div>
+      )}
+
+      {loading ? (
+        <div className="mt-10 px-4 sm:px-8">
+          <div className="browse-shimmer h-40 max-w-xl rounded-sm" />
+        </div>
+      ) : empty ? (
+        <div className="mx-auto mt-10 max-w-7xl px-4 pb-20 sm:px-8">
+          <div className="rounded-sm border border-[var(--studio-foil)]/25 bg-white/[0.03] p-8">
+            <h2 className="font-display text-2xl text-[var(--studio-paper)]">No albums yet</h2>
+            <p className="mt-2 text-white/50">Start with an Indian event pack, then Traditional, Candid, or both.</p>
+            <Link
+              href="/config"
+              className="mt-6 inline-flex rounded-sm bg-[var(--studio-foil)] px-5 py-3 text-xs font-semibold uppercase tracking-[0.1em] text-[#100e0c]"
+            >
+              Create album
+            </Link>
+          </div>
+        </div>
+      ) : (
+        <div className="mt-10 space-y-10 pb-8">
+          {completed.length > 0 && (
+            <PosterRail title="Ready to export" subtitle="Print-ready albums">
+              {completed.map((a) => (
+                <PosterCard
+                  key={a.id}
+                  title={a.title}
+                  meta={`${a.sheet_count} sheets`}
+                  tone="gold"
+                  badge="Ready"
+                  onClick={() => {
+                    if (a.output_pdf_url) window.open(a.output_pdf_url, "_blank");
+                    else router.push(`/config?albumId=${a.id}`);
+                  }}
+                />
+              ))}
+            </PosterRail>
+          )}
+          {inProgress.length > 0 && (
+            <PosterRail title="In progress" subtitle="Continue where you left">
+              {inProgress.map((a) => (
+                <PosterCard
+                  key={a.id}
+                  title={a.title}
+                  meta={a.progress_message || a.status}
+                  tone="ember"
+                  badge="Open"
+                  onClick={() => router.push(`/config?albumId=${a.id}`)}
+                />
+              ))}
+            </PosterRail>
+          )}
+          {failed.length > 0 && (
+            <PosterRail title="Needs attention" subtitle="Retry these albums">
+              {failed.map((a) => (
+                <PosterCard
+                  key={a.id}
+                  title={a.title}
+                  meta={a.status}
+                  tone="slate"
+                  badge="Retry"
+                  onClick={() => router.push(`/config?albumId=${a.id}`)}
+                />
+              ))}
+            </PosterRail>
+          )}
         </div>
       )}
-      {actionMessage && (
-        <div className="mb-6 rounded-xl bg-teal-50 px-4 py-3 text-teal-800 dark:bg-teal-900/30 dark:text-teal-200">
-          {actionMessage}
+
+      <section className="browse-rise mx-auto max-w-7xl px-4 pb-24 sm:px-6 lg:px-8">
+        <div className="studio-gold-grid-card grid gap-6 rounded-sm p-5 md:grid-cols-3 md:p-6">
+          <div>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-white/40">Render &amp; export</p>
+            <p className="mt-3 text-sm text-[var(--studio-foil)]">PDF print ready</p>
+            <p className="mt-1 text-xs text-white/40">Recommended · 300 dpi RGB</p>
+            <p className="mt-3 text-sm text-white/55">TIFF high resolution</p>
+          </div>
+          <div className="flex flex-col items-center justify-center text-center">
+            <BrandMarkIcon size={48} className="h-12 w-12 rounded-sm opacity-90" />
+            <p className="mt-3 text-sm text-white/70">
+              {featured?.output_pdf_url
+                ? "Album generation complete. Assets ready to export."
+                : "Finish a project to unlock export."}
+            </p>
+          </div>
+          <div>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-white/40">Export summary</p>
+            <ul className="mt-3 space-y-1 text-xs text-white/50">
+              <li>15×28 · 300 dpi · 16-bit RGB</li>
+              <li>Traditional · Candid · Combined looks</li>
+              <li>Print-ready PDF / TIFF</li>
+            </ul>
+            <button
+              type="button"
+              disabled={!featured?.output_pdf_url}
+              onClick={() => featured?.output_pdf_url && window.open(featured.output_pdf_url, "_blank")}
+              className="mt-4 w-full rounded-sm bg-[var(--studio-foil)] px-4 py-3 text-xs font-semibold uppercase tracking-[0.1em] text-[#100e0c] disabled:opacity-40"
+            >
+              Export album
+            </button>
+          </div>
         </div>
-      )}
-
-      {ready.length > 0 && (
-        <section className="mb-8">
-          <h2 className="mb-4 font-heading text-xl font-bold">Ready to review</h2>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {ready.map((a) => (
-              <Card key={a.id}>
-                <h3 className="font-semibold">{a.title}</h3>
-                <p className="mt-1 text-sm text-slate-500">
-                  {a.progress_message || "Ready to review & render"}
-                </p>
-                <p className="mt-1 text-xs text-slate-400">
-                  {a.sheet_count} sheets · {a.status}
-                </p>
-                <div className="mt-4 flex flex-col gap-2">
-                  <PrimaryLink href={`/review?albumId=${a.id}`}>Open slot editor</PrimaryLink>
-                  <PrimaryButton
-                    onClick={() => handleRender(a.id)}
-                    disabled={renderingId === a.id}
-                  >
-                    {renderingId === a.id ? "Rendering…" : "Render / Export"}
-                  </PrimaryButton>
-                </div>
-              </Card>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {working.length > 0 && (
-        <section className="mb-8">
-          <h2 className="mb-4 font-heading text-xl font-bold">In progress</h2>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {working.map((a) => (
-              <Card key={a.id}>
-                <h3 className="font-semibold">{a.title}</h3>
-                <p className="mt-1 text-sm text-slate-500">{a.progress_message || a.status}</p>
-                <p className="mt-1 text-xs text-slate-400">{a.sheet_count} sheets</p>
-                <Link
-                  href={`/faces?albumId=${a.id}`}
-                  className="mt-3 inline-block text-sm font-medium text-teal-600 hover:underline"
-                >
-                  Continue wizard →
-                </Link>
-              </Card>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {completed.length > 0 && (
-        <section className="mb-8">
-          <h2 className="mb-4 font-heading text-xl font-bold">Completed</h2>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {completed.map((a) => (
-              <Card key={a.id}>
-                <h3 className="font-semibold">{a.title}</h3>
-                <p className="mt-1 text-xs text-slate-500">{a.sheet_count} sheets</p>
-                <div className="mt-3 flex flex-col gap-2">
-                  {a.output_pdf_url && (
-                    <a
-                      href={a.output_pdf_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex min-h-11 items-center justify-center rounded-xl bg-teal-600 px-4 text-sm font-semibold text-white hover:bg-teal-700"
-                    >
-                      Download PDF
-                    </a>
-                  )}
-                  <PrimaryLink href={`/review?albumId=${a.id}`}>Reopen editor</PrimaryLink>
-                </div>
-              </Card>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {failed.length > 0 && (
-        <section className="mb-8">
-          <h2 className="mb-4 font-heading text-xl font-bold">Failed</h2>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {failed.map((a) => (
-              <Card key={a.id} className="border-red-200 dark:border-red-900/50">
-                <h3 className="font-semibold">{a.title}</h3>
-                <p className="mt-1 text-sm text-red-600 dark:text-red-400">{a.status}</p>
-                <Link
-                  href={`/config?albumId=${a.id}`}
-                  className="mt-3 inline-block text-sm font-medium text-teal-600 hover:underline"
-                >
-                  Try again →
-                </Link>
-              </Card>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {inProgress.length === 0 && completed.length === 0 && failed.length === 0 && (
-        <Card>
-          <p className="text-slate-600 dark:text-slate-400">
-            No albums yet. Create your first album — register faces with crops, brief slots, then fill.
-          </p>
-          <PrimaryLink href="/config" className="mt-4">
-            Create album
-          </PrimaryLink>
-        </Card>
-      )}
-    </PageContainer>
+      </section>
+    </StudioShell>
   );
 }

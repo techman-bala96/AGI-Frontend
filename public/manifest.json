@@ -1,11 +1,11 @@
 {
-  "name": "Album Builder",
-  "short_name": "Album Builder",
-  "description": "AI-powered photo album builder for events",
+  "name": "Album Generation Intelligence",
+  "short_name": "Album Generation Intelligence",
+  "description": "Cinematic album browse and Photoshop-class editing for event photography",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#fafafa",
-  "theme_color": "#0d9488",
+  "background_color": "#07080b",
+  "theme_color": "#07080b",
   "orientation": "any",
   "icons": [
     {
