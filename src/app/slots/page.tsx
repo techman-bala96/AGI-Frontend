@@ -13,6 +13,7 @@ function SlotRulesPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const albumId = searchParams.get("albumId");
+  const isDemo = searchParams.get("demo") === "1";
   const [sheets, setSheets] = useState<
     Array<{
       id: number;
@@ -340,10 +341,10 @@ function SlotRulesPageContent() {
 
       <div className="mt-8 flex gap-3">
         <Link
-          href={`/upload?albumId=${albumId}`}
-          className="rounded-xl bg-[var(--studio-foil)] px-6 py-3 font-semibold text-white transition hover:brightness-110"
+          href={`/upload?albumId=${albumId}${isDemo ? "&demo=1" : ""}`}
+          className="rounded-xl bg-[var(--studio-foil)] px-6 py-3 font-semibold text-[#100e0c] transition hover:brightness-110"
         >
-          Continue to image upload
+          Continue to slot requirements &amp; upload
         </Link>
       </div>
     </div></div>
