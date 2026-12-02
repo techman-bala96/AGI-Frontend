@@ -150,11 +150,12 @@ export async function getAvailableTemplates(
       params.set("style_families", "traditional,candid");
     }
   }
+  // Query order: orientation first, then page size (sizes depend on orientation)
+  if (filters?.orientation) params.set("orientation", filters.orientation);
   if (filters?.sheet_size) params.set("sheet_size", filters.sheet_size);
   if (filters?.resolution_dpi != null) params.set("resolution_dpi", String(filters.resolution_dpi));
   if (filters?.bit_depth != null) params.set("bit_depth", String(filters.bit_depth));
   if (filters?.color_mode) params.set("color_mode", filters.color_mode);
-  if (filters?.orientation) params.set("orientation", filters.orientation);
   const qs = params.toString();
   const url = `${API_BASE}/albums/${albumId}/available-templates${qs ? `?${qs}` : ""}`;
   const r = await fetch(url, { headers: authHeaders() });

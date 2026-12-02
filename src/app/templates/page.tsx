@@ -53,14 +53,26 @@ function parseLookParam(raw: string | null): StyleFamilyFilter | null {
   return null;
 }
 
-const SHEET_SIZE_OPTIONS = [
-  { value: "15x28", label: "15×28" },
-  { value: "12x36", label: "12×36" },
-  { value: "16x12", label: "16×12" },
-  { value: "12x12", label: "12×12" },
-  { value: "10x8", label: "10×8" },
-  { value: "8x10", label: "8×10" },
-];
+/** Page sizes depend on orientation — Orientation is chosen first. */
+const SHEET_SIZES_BY_ORIENTATION: Record<
+  "PORTRAIT" | "LANDSCAPE",
+  Array<{ value: string; label: string }>
+> = {
+  PORTRAIT: [
+    { value: "15x28", label: "15×28" },
+    { value: "8x10", label: "8×10" },
+    { value: "10x15", label: "10×15" },
+    { value: "12x18", label: "12×18" },
+    { value: "12x12", label: "12×12" },
+  ],
+  LANDSCAPE: [
+    { value: "16x12", label: "16×12" },
+    { value: "12x36", label: "12×36" },
+    { value: "10x8", label: "10×8" },
+    { value: "18x12", label: "18×12" },
+    { value: "12x12", label: "12×12" },
+  ],
+};
 
 const DPI_OPTIONS = [
   { value: 300, label: "300 dpi" },
@@ -75,19 +87,8 @@ const BIT_OPTIONS = [
 ];
 
 const ORIENTATION_OPTIONS = [
-  { value: "LANDSCAPE", label: "Landscape" },
   { value: "PORTRAIT", label: "Portrait" },
-];
-
-const DEMO_GAMBITS: AvailableTemplate[] = [
-  { id: "demo-c-1", orientation: "LANDSCAPE", min_sheets: 12, max_sheets: 40, version: "1", style_family: "candid", style_tags: ["candid"], sheet_size: "15x28", resolution_dpi: 300, bit_depth: 16 },
-  { id: "demo-c-2", orientation: "LANDSCAPE", min_sheets: 10, max_sheets: 36, version: "1", style_family: "candid", style_tags: ["candid"], sheet_size: "15x28", resolution_dpi: 300, bit_depth: 16 },
-  { id: "demo-c-3", orientation: "PORTRAIT", min_sheets: 16, max_sheets: 48, version: "1", style_family: "candid", style_tags: ["candid"], sheet_size: "15x28", resolution_dpi: 300, bit_depth: 16 },
-  { id: "demo-c-4", orientation: "PORTRAIT", min_sheets: 14, max_sheets: 40, version: "1", style_family: "candid", style_tags: ["candid"], sheet_size: "15x28", resolution_dpi: 300, bit_depth: 16 },
-  { id: "demo-t-1", orientation: "LANDSCAPE", min_sheets: 20, max_sheets: 60, version: "1", style_family: "traditional", style_tags: ["traditional"], sheet_size: "15x28", resolution_dpi: 300, bit_depth: 16 },
-  { id: "demo-t-2", orientation: "LANDSCAPE", min_sheets: 18, max_sheets: 50, version: "1", style_family: "traditional", style_tags: ["traditional"], sheet_size: "15x28", resolution_dpi: 300, bit_depth: 16 },
-  { id: "demo-t-3", orientation: "PORTRAIT", min_sheets: 24, max_sheets: 72, version: "1", style_family: "traditional", style_tags: ["traditional"], sheet_size: "15x28", resolution_dpi: 300, bit_depth: 16 },
-  { id: "demo-t-4", orientation: "PORTRAIT", min_sheets: 22, max_sheets: 64, version: "1", style_family: "traditional", style_tags: ["traditional"], sheet_size: "15x28", resolution_dpi: 300, bit_depth: 16 },
+  { value: "LANDSCAPE", label: "Landscape" },
 ];
 
 function normalizeSize(s: string | undefined | null): string {
@@ -98,6 +99,29 @@ function normalizeOrientation(o: string | undefined | null): "LANDSCAPE" | "PORT
   const v = (o || "").toUpperCase();
   return v === "PORTRAIT" ? "PORTRAIT" : "LANDSCAPE";
 }
+
+function defaultSizeForOrientation(orientation: "PORTRAIT" | "LANDSCAPE"): string {
+  return SHEET_SIZES_BY_ORIENTATION[orientation][0]!.value;
+}
+
+function sizeAllowedForOrientation(
+  size: string,
+  orientation: "PORTRAIT" | "LANDSCAPE"
+): boolean {
+  const n = normalizeSize(size);
+  return SHEET_SIZES_BY_ORIENTATION[orientation].some((o) => o.value === n);
+}
+
+const DEMO_GAMBITS: AvailableTemplate[] = [
+  { id: "demo-c-1", orientation: "LANDSCAPE", min_sheets: 12, max_sheets: 40, version: "1", style_family: "candid", style_tags: ["candid"], sheet_size: "16x12", resolution_dpi: 300, bit_depth: 16 },
+  { id: "demo-c-2", orientation: "LANDSCAPE", min_sheets: 10, max_sheets: 36, version: "1", style_family: "candid", style_tags: ["candid"], sheet_size: "12x36", resolution_dpi: 300, bit_depth: 16 },
+  { id: "demo-c-3", orientation: "PORTRAIT", min_sheets: 16, max_sheets: 48, version: "1", style_family: "candid", style_tags: ["candid"], sheet_size: "15x28", resolution_dpi: 300, bit_depth: 16 },
+  { id: "demo-c-4", orientation: "PORTRAIT", min_sheets: 14, max_sheets: 40, version: "1", style_family: "candid", style_tags: ["candid"], sheet_size: "8x10", resolution_dpi: 300, bit_depth: 16 },
+  { id: "demo-t-1", orientation: "LANDSCAPE", min_sheets: 20, max_sheets: 60, version: "1", style_family: "traditional", style_tags: ["traditional"], sheet_size: "16x12", resolution_dpi: 300, bit_depth: 16 },
+  { id: "demo-t-2", orientation: "LANDSCAPE", min_sheets: 18, max_sheets: 50, version: "1", style_family: "traditional", style_tags: ["traditional"], sheet_size: "10x8", resolution_dpi: 300, bit_depth: 16 },
+  { id: "demo-t-3", orientation: "PORTRAIT", min_sheets: 24, max_sheets: 72, version: "1", style_family: "traditional", style_tags: ["traditional"], sheet_size: "15x28", resolution_dpi: 300, bit_depth: 16 },
+  { id: "demo-t-4", orientation: "PORTRAIT", min_sheets: 22, max_sheets: 64, version: "1", style_family: "traditional", style_tags: ["traditional"], sheet_size: "12x18", resolution_dpi: 300, bit_depth: 16 },
+];
 
 function templateFamilyKey(t: AvailableTemplate): "traditional" | "candid" | "other" {
   const fam = (t.style_family || "").toLowerCase();
@@ -138,24 +162,40 @@ function TemplatesPageContent() {
   const albumId = searchParams.get("albumId");
   const isDemo = searchParams.get("demo") === "1";
   const lookFromQuery = parseLookParam(searchParams.get("look"));
+  const orientationFromQuery = searchParams.get("orientation")
+    ? normalizeOrientation(searchParams.get("orientation"))
+    : null;
+  const sizeFromQuery = searchParams.get("size") || searchParams.get("sheet_size");
   const railsRef = useScrollReveal<HTMLDivElement>();
+
+  const initialOrientation = orientationFromQuery || "PORTRAIT";
+  const initialSize =
+    sizeFromQuery && sizeAllowedForOrientation(sizeFromQuery, initialOrientation)
+      ? normalizeSize(sizeFromQuery)
+      : defaultSizeForOrientation(initialOrientation);
+
+  const initialDemoTemplates = isDemo
+    ? DEMO_GAMBITS.filter(
+        (t) =>
+          t.style_family === "candid" &&
+          matchesOrientation(t, initialOrientation) &&
+          normalizeSize(t.sheet_size) === initialSize
+      )
+    : [];
 
   const [styleFamily, setStyleFamily] = useState<StyleFamilyFilter | null>(
     lookFromQuery || (isDemo ? "candid" : null)
   );
-  const [sheetSize, setSheetSize] = useState("15x28");
+  const [orientation, setOrientation] = useState<"LANDSCAPE" | "PORTRAIT">(initialOrientation);
+  const [sheetSize, setSheetSize] = useState(initialSize);
   const [resolutionDpi, setResolutionDpi] = useState(300);
   const [bitDepth, setBitDepth] = useState(16);
-  const [orientation, setOrientation] = useState<"LANDSCAPE" | "PORTRAIT">("LANDSCAPE");
   const [albumReady, setAlbumReady] = useState(isDemo);
-  const [templates, setTemplates] = useState<AvailableTemplate[]>(
-    isDemo
-      ? DEMO_GAMBITS.filter(
-          (t) => t.style_family === "candid" && matchesOrientation(t, "LANDSCAPE")
-        )
-      : []
+  const [templates, setTemplates] = useState<AvailableTemplate[]>(initialDemoTemplates);
+  const [selectedId, setSelectedId] = useState<string | null>(
+    isDemo ? initialDemoTemplates[0]?.id ?? null : null
   );
-  const [selectedId, setSelectedId] = useState<string | null>(isDemo ? "demo-c-1" : null);
+  const sizeOptions = SHEET_SIZES_BY_ORIENTATION[orientation];
   const [loading, setLoading] = useState(false);
   const [loadingAlbum, setLoadingAlbum] = useState(!isDemo);
   const [saving, setSaving] = useState(false);
@@ -176,9 +216,20 @@ function TemplatesPageContent() {
       try {
         const album = await getAlbum(Number(albumId));
         if (cancelled) return;
-        if (album.album_size) setSheetSize(normalizeSize(album.album_size) || album.album_size);
+        // Orientation first, then clamp page size to that orientation's catalog
+        const nextOrientation = orientationFromQuery
+          ? orientationFromQuery
+          : album.orientation
+            ? normalizeOrientation(album.orientation)
+            : initialOrientation;
+        setOrientation(nextOrientation);
+        const rawSize = sizeFromQuery || album.album_size;
+        const nextSize =
+          rawSize && sizeAllowedForOrientation(rawSize, nextOrientation)
+            ? normalizeSize(rawSize)
+            : defaultSizeForOrientation(nextOrientation);
+        setSheetSize(nextSize);
         if (album.bit_depth) setBitDepth(Number(album.bit_depth) || 16);
-        if (album.orientation) setOrientation(normalizeOrientation(album.orientation));
         setAlbumReady(true);
       } catch {
         if (!cancelled) setAlbumReady(true);
@@ -189,19 +240,47 @@ function TemplatesPageContent() {
     return () => {
       cancelled = true;
     };
-  }, [albumId, router, isDemo]);
+  }, [albumId, router, isDemo, orientationFromQuery, sizeFromQuery, initialOrientation]);
+
+  // Keep URL query order: orientation first, then size (plus look/demo/albumId)
+  useEffect(() => {
+    if (!albumId || typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    params.set("albumId", albumId);
+    // Stable filter order in the query string
+    params.delete("orientation");
+    params.delete("size");
+    params.delete("sheet_size");
+    params.set("orientation", orientation);
+    params.set("size", sheetSize);
+    if (styleFamily) params.set("look", styleFamily);
+    if (isDemo) params.set("demo", "1");
+    const qs = params.toString();
+    const next = `${window.location.pathname}?${qs}`;
+    if (next !== `${window.location.pathname}${window.location.search}`) {
+      router.replace(next, { scroll: false });
+    }
+  }, [albumId, orientation, sheetSize, styleFamily, isDemo, router]);
+
+  function handleOrientationChange(next: "PORTRAIT" | "LANDSCAPE") {
+    setOrientation(next);
+    setSheetSize((prev) =>
+      sizeAllowedForOrientation(prev, next) ? normalizeSize(prev) : defaultSizeForOrientation(next)
+    );
+  }
 
   const filters: AvailableTemplateFilters | null = useMemo(() => {
     if (!styleFamily) return null;
     return {
       style_family: styleFamily,
+      // API / state: orientation drives available sizes
+      orientation,
       sheet_size: sheetSize,
       resolution_dpi: resolutionDpi,
       bit_depth: bitDepth,
       color_mode: "RGB",
-      orientation,
     };
-  }, [styleFamily, sheetSize, resolutionDpi, bitDepth, orientation]);
+  }, [styleFamily, orientation, sheetSize, resolutionDpi, bitDepth]);
 
   useEffect(() => {
     if (!albumId || !filters || !albumReady) return;
@@ -311,7 +390,7 @@ function TemplatesPageContent() {
           <div className="browse-dock !pl-4 lg:!pl-8">
             <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3">
               <p className="text-sm text-white/45">
-                {familyMeta?.label} · {orientation === "PORTRAIT" ? "Portrait" : "Landscape"} ·{" "}
+                {familyMeta?.label} · {orientation === "PORTRAIT" ? "Portrait" : "Landscape"} →{" "}
                 {sheetSize.replace("x", "×")} · {resolutionDpi} dpi · {bitDepth}-bit
               </p>
               <button
@@ -381,16 +460,21 @@ function TemplatesPageContent() {
         <div ref={railsRef} className="browse-reveal mt-10 space-y-8 pb-28">
           <div className="border-y border-[var(--studio-foil)]/15 bg-white/[0.02] px-4 py-4 sm:px-6 lg:px-8">
             <p className="mb-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-white/35">
-              Orientation · size · dpi · bit
+              Orientation first · then page size · dpi · bit
             </p>
             <div className="flex flex-wrap gap-6 sm:gap-10">
               <FilterChips
                 label="Orientation"
                 options={ORIENTATION_OPTIONS}
                 value={orientation}
-                onChange={(v) => setOrientation(normalizeOrientation(String(v)))}
+                onChange={(v) => handleOrientationChange(normalizeOrientation(String(v)))}
               />
-              <FilterChips label="Page size" options={SHEET_SIZE_OPTIONS} value={sheetSize} onChange={(v) => setSheetSize(String(v))} />
+              <FilterChips
+                label="Page size"
+                options={sizeOptions}
+                value={sheetSize}
+                onChange={(v) => setSheetSize(normalizeSize(String(v)))}
+              />
               <FilterChips label="DPI" options={DPI_OPTIONS} value={resolutionDpi} onChange={(v) => setResolutionDpi(Number(v))} />
               <FilterChips label="Bit" options={BIT_OPTIONS} value={bitDepth} onChange={(v) => setBitDepth(Number(v))} />
             </div>
