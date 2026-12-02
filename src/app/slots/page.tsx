@@ -435,16 +435,18 @@ function SlotBriefingPageContent() {
 
       {editingSlotId != null && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4">
-          <Card className="max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-2xl sm:rounded-2xl">
-            <h3 className="font-heading text-lg font-semibold">
-              Brief {editingBrief?.slot_name || `slot #${editingSlotId}`}
-            </h3>
-            <p className="mt-1 text-sm text-slate-500">
-              {editingBrief?.instruction_text ||
-                "Set who must appear via pack role keys and/or registered people."}
-            </p>
+          <div className="flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl border border-[var(--card-border)] bg-[var(--card)] shadow-sm sm:rounded-2xl">
+            <div className="shrink-0 border-b border-[var(--card-border)] px-5 py-4">
+              <h3 className="font-heading text-lg font-semibold">
+                Brief {editingBrief?.slot_name || `slot #${editingSlotId}`}
+              </h3>
+              <p className="mt-1 text-sm text-slate-500">
+                {editingBrief?.instruction_text ||
+                  "Set who must appear via pack role keys and/or registered people."}
+              </p>
+            </div>
 
-            <div className="mt-4 space-y-4">
+            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
               <div>
                 <span className="block text-sm font-medium">Must include roles</span>
                 <div className="mt-2 flex flex-wrap gap-2">
@@ -583,13 +585,13 @@ function SlotBriefingPageContent() {
               </label>
             </div>
 
-            <div className="mt-6 flex flex-col gap-2 sm:flex-row">
+            <div className="flex shrink-0 flex-col gap-2 border-t border-[var(--card-border)] bg-[var(--card)] px-5 py-4 sm:flex-row">
               <PrimaryButton onClick={saveRule} disabled={saving}>
                 {saving ? "Saving…" : "Save briefing"}
               </PrimaryButton>
               <SecondaryButton onClick={() => setEditingSlotId(null)}>Cancel</SecondaryButton>
             </div>
-          </Card>
+          </div>
         </div>
       )}
 

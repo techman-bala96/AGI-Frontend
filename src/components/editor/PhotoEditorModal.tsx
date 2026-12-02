@@ -364,13 +364,13 @@ export function PhotoEditorModal({
           </div>
 
           <aside className="flex max-h-[46vh] flex-col border-t border-[var(--card-border)] lg:max-h-none lg:border-l lg:border-t-0">
-            <div className="flex gap-1 overflow-x-auto border-b border-[var(--card-border)] p-2">
+            <div className="flex flex-wrap gap-1 border-b border-[var(--card-border)] p-2">
               {visibleTools.map((t) => (
                 <button
                   key={t.id}
                   type="button"
                   onClick={() => setTool(t.id)}
-                  className={`min-h-9 shrink-0 rounded-lg px-3 text-xs font-semibold transition ${
+                  className={`min-h-9 rounded-lg px-2.5 text-xs font-semibold transition sm:px-3 ${
                     tool === t.id
                       ? "bg-teal-600 text-white"
                       : "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200"
