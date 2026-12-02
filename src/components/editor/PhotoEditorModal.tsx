@@ -648,7 +648,7 @@ export function PhotoEditorModal({
       {/* Top bar — brand mark + name, never lettermark */}
       <header className="flex shrink-0 items-center justify-between gap-3 border-b border-zinc-800 bg-[#0f172a] px-3 py-2 sm:px-4">
         <div className="flex min-w-0 items-center gap-3">
-          <BrandLockup compact inverted markSize={32} className="!gap-2" />
+          <BrandLockup compact inverted markSize={40} className="!gap-2" />
           <div className="hidden h-6 w-px bg-zinc-700 sm:block" />
           <div className="min-w-0">
             <h2 className="truncate font-heading text-sm font-bold sm:text-base">{title}</h2>
@@ -688,7 +688,7 @@ export function PhotoEditorModal({
           className="flex w-12 shrink-0 flex-col items-center gap-1 overflow-y-auto border-r border-zinc-800 bg-[#0f172a] py-2 sm:w-14"
           aria-label="Editor tools"
         >
-          <BrandMark size={26} className="mb-2 ring-1 ring-amber-500/25" />
+          <BrandMark size={34} className="mb-2 ring-1 ring-amber-500/35 shadow-[0_0_0_1px_rgba(0,0,0,0.4)]" />
           {railTools.map((t) => (
             <button
               key={t.id}

@@ -72,8 +72,8 @@ export default function EditorLabPage() {
       <div className="mx-auto max-w-3xl space-y-6">
         <BrandLockup inverted markSize={48} />
         <p className="text-sm text-zinc-400">
-          Lab surface for Photoshop-class editors. Brand mark is locked Logo C (mandala-spread) —
-          never an AG lettermark.
+          Lab surface for Photoshop-class editors. Brand mark is locked Logo C (mandala-spread)
+          with the full product name Album Generation Intelligence.
         </p>
         <div className="flex flex-wrap gap-3">
           <button
