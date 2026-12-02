@@ -8,22 +8,19 @@ import {
   dashboardCompleted,
   dashboardFailed,
   triggerRender,
+  type AlbumSummary,
 } from "@/lib/api";
 import { PageContainer } from "@/components/PageContainer";
 import { Card } from "@/components/Card";
+import { PrimaryButton, PrimaryLink, SecondaryButton } from "@/components/ui/PrimaryButton";
 
-type AlbumSummary = {
-  id: number;
-  title: string;
-  status: string;
-  sheet_count: number;
-  progress_message?: string;
-  output_pdf_url?: string;
-  render_job_id?: number;
-};
-
-function isReadyToReview(status: string) {
-  return status === "AUTO_FILLED";
+function isReadyToReview(a: AlbumSummary) {
+  return (
+    a.status === "AUTO_FILLED" ||
+    a.status === "MANUAL_OVERRIDE" ||
+    a.progress_message === "Edit in Pro Editor" ||
+    a.progress_message?.toLowerCase().includes("ready to review")
+  );
 }
 
 export default function DashboardPage() {
@@ -36,7 +33,16 @@ export default function DashboardPage() {
   const [renderingId, setRenderingId] = useState<number | null>(null);
   const [actionMessage, setActionMessage] = useState("");
 
-  const load = useCallback(async () => {
+  useEffect(() => {
+    const token = typeof window !== "undefined" ? localStorage.getItem("album_builder_token") : null;
+    if (!token) {
+      router.replace("/");
+      return;
+    }
+    void load();
+  }, [router]);
+
+  async function load() {
     setError("");
     try {
       const [ip, co, fa] = await Promise.all([
@@ -52,16 +58,7 @@ export default function DashboardPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
-
-  useEffect(() => {
-    const token = typeof window !== "undefined" ? localStorage.getItem("album_builder_token") : null;
-    if (!token) {
-      router.replace("/");
-      return;
-    }
-    load();
-  }, [router, load]);
+  }
 
   // Light poll while any album is filling or rendering
   useEffect(() => {
@@ -70,31 +67,35 @@ export default function DashboardPage() {
     );
     if (!busy) return;
     const t = setInterval(() => {
-      load();
+      void load();
     }, 4000);
     return () => clearInterval(t);
-  }, [inProgress, load]);
+  }, [inProgress]);
 
   async function handleRender(albumId: number) {
-    setRenderingId(albumId);
-    setActionMessage("");
     setError("");
+    setActionMessage("");
+    setRenderingId(albumId);
     try {
       const res = await triggerRender(albumId);
       setActionMessage(`Render queued (job #${res.job_id}). This list will refresh as it runs.`);
-      await load();
-      // Poll until album leaves in-progress (READY → completed) or fails
       for (let i = 0; i < 30; i++) {
         await new Promise((r) => setTimeout(r, 1500));
-        await load();
-        const still = (await dashboardInProgress()).some(
+        const [ip, co, fa] = await Promise.all([
+          dashboardInProgress(),
+          dashboardCompleted(),
+          dashboardFailed(),
+        ]);
+        setInProgress(ip);
+        setCompleted(co);
+        setFailed(fa);
+        const still = ip.some(
           (a) => a.id === albumId && (a.status === "RENDER_RUNNING" || a.status === "AUTO_FILLED")
         );
-        const done = (await dashboardCompleted()).some((a) => a.id === albumId);
-        const failedAlbum = (await dashboardFailed()).some((a) => a.id === albumId);
+        const done = co.some((a) => a.id === albumId);
+        const failedAlbum = fa.some((a) => a.id === albumId);
         if (done || failedAlbum || !still) break;
       }
-      await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Render failed");
     } finally {
@@ -107,42 +108,34 @@ export default function DashboardPage() {
     router.replace("/");
   }
 
-  const readyToReview = inProgress.filter((a) => isReadyToReview(a.status));
-  const activeInProgress = inProgress.filter((a) => !isReadyToReview(a.status));
-  const empty =
-    activeInProgress.length === 0 &&
-    readyToReview.length === 0 &&
-    completed.length === 0 &&
-    failed.length === 0;
+  const ready = inProgress.filter(isReadyToReview);
+  const working = inProgress.filter((a) => !isReadyToReview(a));
 
   if (loading) {
     return (
       <PageContainer title="Dashboard">
-        <p className="text-slate-600 dark:text-slate-400">Loading…</p>
+        <p className="text-slate-600">Loading albums…</p>
       </PageContainer>
     );
   }
 
   return (
-    <PageContainer title="Dashboard" subtitle="Manage your albums">
-      <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-        <Link
-          href="/config"
-          className="inline-flex min-h-11 w-full cursor-pointer items-center justify-center rounded-xl bg-teal-600 px-5 py-2.5 text-center font-semibold text-white transition hover:bg-teal-700 sm:w-auto"
-        >
-          New album
-        </Link>
-        <button
-          type="button"
-          onClick={handleLogout}
-          className="inline-flex min-h-11 w-full cursor-pointer items-center justify-center rounded-xl border border-slate-300 px-4 py-2 text-sm font-medium dark:border-slate-600 dark:text-slate-300 sm:w-auto"
-        >
+    <PageContainer
+      title="Dashboard"
+      subtitle="Albums in progress, ready to review, and print-ready downloads"
+      wide
+      actions={
+        <SecondaryButton onClick={handleLogout} className="!w-auto">
           Sign out
-        </button>
+        </SecondaryButton>
+      }
+    >
+      <div className="mb-8">
+        <PrimaryLink href="/config">New album</PrimaryLink>
       </div>
 
       {error && (
-        <div className="mb-6 break-words rounded-xl bg-red-50 px-4 py-3 text-red-700 dark:bg-red-900/30 dark:text-red-300">
+        <div className="mb-6 rounded-xl bg-red-50 px-4 py-3 text-red-700 dark:bg-red-900/30 dark:text-red-300">
           {error}
         </div>
       )}
@@ -152,32 +145,27 @@ export default function DashboardPage() {
         </div>
       )}
 
-      {readyToReview.length > 0 && (
+      {ready.length > 0 && (
         <section className="mb-8">
-          <h2 className="mb-4 text-lg font-bold sm:text-xl">Ready to review</h2>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {readyToReview.map((a) => (
+          <h2 className="mb-4 font-heading text-xl font-bold">Ready to review</h2>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {ready.map((a) => (
               <Card key={a.id}>
-                <h3 className="font-semibold break-words">{a.title}</h3>
-                <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                <h3 className="font-semibold">{a.title}</h3>
+                <p className="mt-1 text-sm text-slate-500">
                   {a.progress_message || "Ready to review & render"}
                 </p>
-                <p className="mt-1 text-xs text-slate-400">{a.sheet_count} sheets</p>
-                <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-                  <button
-                    type="button"
-                    disabled={renderingId === a.id}
+                <p className="mt-1 text-xs text-slate-400">
+                  {a.sheet_count} sheets · {a.status}
+                </p>
+                <div className="mt-4 flex flex-col gap-2">
+                  <PrimaryLink href={`/review?albumId=${a.id}`}>Open slot editor</PrimaryLink>
+                  <PrimaryButton
                     onClick={() => handleRender(a.id)}
-                    className="inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center rounded-lg bg-teal-600 px-3 py-2 text-sm font-medium text-white hover:bg-teal-700 disabled:cursor-not-allowed disabled:opacity-60"
+                    disabled={renderingId === a.id}
                   >
                     {renderingId === a.id ? "Rendering…" : "Render / Export"}
-                  </button>
-                  <Link
-                    href={`/upload?albumId=${a.id}`}
-                    className="inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium dark:border-slate-600 dark:text-slate-300"
-                  >
-                    Re-upload
-                  </Link>
+                  </PrimaryButton>
                 </div>
               </Card>
             ))}
@@ -185,22 +173,20 @@ export default function DashboardPage() {
         </section>
       )}
 
-      {activeInProgress.length > 0 && (
+      {working.length > 0 && (
         <section className="mb-8">
-          <h2 className="mb-4 text-lg font-bold sm:text-xl">In progress</h2>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {activeInProgress.map((a) => (
+          <h2 className="mb-4 font-heading text-xl font-bold">In progress</h2>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {working.map((a) => (
               <Card key={a.id}>
-                <h3 className="font-semibold break-words">{a.title}</h3>
-                <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                  {a.progress_message || a.status}
-                </p>
+                <h3 className="font-semibold">{a.title}</h3>
+                <p className="mt-1 text-sm text-slate-500">{a.progress_message || a.status}</p>
                 <p className="mt-1 text-xs text-slate-400">{a.sheet_count} sheets</p>
                 <Link
-                  href={`/config?albumId=${a.id}`}
-                  className="mt-3 inline-flex min-h-11 cursor-pointer items-center text-sm font-medium text-teal-600 hover:underline"
+                  href={`/faces?albumId=${a.id}`}
+                  className="mt-3 inline-block text-sm font-medium text-teal-600 hover:underline"
                 >
-                  Open →
+                  Continue wizard →
                 </Link>
               </Card>
             ))}
@@ -210,37 +196,24 @@ export default function DashboardPage() {
 
       {completed.length > 0 && (
         <section className="mb-8">
-          <h2 className="mb-4 text-lg font-bold sm:text-xl">Completed</h2>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <h2 className="mb-4 font-heading text-xl font-bold">Completed</h2>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {completed.map((a) => (
               <Card key={a.id}>
-                <h3 className="font-semibold break-words">{a.title}</h3>
+                <h3 className="font-semibold">{a.title}</h3>
                 <p className="mt-1 text-xs text-slate-500">{a.sheet_count} sheets</p>
-                <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+                <div className="mt-3 flex flex-col gap-2">
                   {a.output_pdf_url && (
                     <a
                       href={a.output_pdf_url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-lg bg-teal-600 px-3 py-2 text-sm font-medium text-white hover:bg-teal-700"
+                      className="inline-flex min-h-11 items-center justify-center rounded-xl bg-teal-600 px-4 text-sm font-semibold text-white hover:bg-teal-700"
                     >
                       Download PDF
                     </a>
                   )}
-                  <button
-                    type="button"
-                    disabled={renderingId === a.id}
-                    onClick={() => handleRender(a.id)}
-                    className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium dark:border-slate-600 dark:text-slate-300 disabled:opacity-60"
-                  >
-                    {renderingId === a.id ? "Starting…" : "Re-render"}
-                  </button>
-                  <Link
-                    href={`/config?albumId=${a.id}`}
-                    className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium dark:border-slate-600 dark:text-slate-300"
-                  >
-                    Reopen
-                  </Link>
+                  <PrimaryLink href={`/review?albumId=${a.id}`}>Reopen editor</PrimaryLink>
                 </div>
               </Card>
             ))}
@@ -250,15 +223,15 @@ export default function DashboardPage() {
 
       {failed.length > 0 && (
         <section className="mb-8">
-          <h2 className="mb-4 text-lg font-bold sm:text-xl">Failed</h2>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <h2 className="mb-4 font-heading text-xl font-bold">Failed</h2>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {failed.map((a) => (
               <Card key={a.id} className="border-red-200 dark:border-red-900/50">
-                <h3 className="font-semibold break-words">{a.title}</h3>
+                <h3 className="font-semibold">{a.title}</h3>
                 <p className="mt-1 text-sm text-red-600 dark:text-red-400">{a.status}</p>
                 <Link
                   href={`/config?albumId=${a.id}`}
-                  className="mt-3 inline-flex min-h-11 cursor-pointer items-center text-sm font-medium text-teal-600 hover:underline"
+                  className="mt-3 inline-block text-sm font-medium text-teal-600 hover:underline"
                 >
                   Try again →
                 </Link>
@@ -268,17 +241,14 @@ export default function DashboardPage() {
         </section>
       )}
 
-      {empty && (
+      {inProgress.length === 0 && completed.length === 0 && failed.length === 0 && (
         <Card>
           <p className="text-slate-600 dark:text-slate-400">
-            No albums yet. Create your first album to get started.
+            No albums yet. Create your first album — register faces with crops, brief slots, then fill.
           </p>
-          <Link
-            href="/config"
-            className="mt-4 inline-flex min-h-11 cursor-pointer items-center font-medium text-teal-600 hover:underline"
-          >
-            Create album →
-          </Link>
+          <PrimaryLink href="/config" className="mt-4">
+            Create album
+          </PrimaryLink>
         </Card>
       )}
     </PageContainer>
