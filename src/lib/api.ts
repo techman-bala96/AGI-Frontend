@@ -100,9 +100,9 @@ export async function updateAlbum(albumId: number, data: { title?: string; sheet
 }
 
 // ----- Templates (Page 3) -----
-/** Catalog filters for Gambit template selection (Traditional/Candy funnel). */
+/** Catalog filters for Gambit template selection (Traditional/Candid funnel). */
 export type AvailableTemplateFilters = {
-  style_family?: "Traditional" | "Candy";
+  style_family?: "traditional" | "candid";
   sheet_size?: string;
   resolution_dpi?: number;
   bit_depth?: number;

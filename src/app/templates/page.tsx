@@ -17,13 +17,13 @@ import { PreviewAnimation } from "@/components/PreviewAnimation";
 
 const STYLE_FAMILIES = [
   {
-    value: "Traditional" as const,
+    value: "traditional" as const,
     label: "Traditional",
     description: "Classic ceremonial looks — gold, mandap, velvet, formal story spreads",
   },
   {
-    value: "Candy" as const,
-    label: "Candy",
+    value: "candid" as const,
+    label: "Candid",
     description: "Bright lifestyle candid packs — soft pastels, playful, modern spreads",
   },
 ];
@@ -70,8 +70,8 @@ function matchesStyleFamily(t: AvailableTemplate, family: string): boolean {
   const needle = family.toLowerCase();
   if (t.style_family) return t.style_family.toLowerCase() === needle;
   const tags = t.style_tags || [];
-  // Unlabeled packs default to Candy (gambit catalog model)
-  if (tags.length === 0) return needle === "candy";
+  // Unlabeled packs default to candid (gambit catalog model)
+  if (tags.length === 0) return needle === "candid";
   return tags.some((tag) => {
     const v = (tag || "").toLowerCase();
     return v === needle || v.startsWith(needle) || v.includes(needle);
@@ -98,7 +98,7 @@ function TemplatesPageContent() {
   const searchParams = useSearchParams();
   const albumId = searchParams.get("albumId");
 
-  const [styleFamily, setStyleFamily] = useState<"Traditional" | "Candy" | null>(null);
+  const [styleFamily, setStyleFamily] = useState<"traditional" | "candid" | null>(null);
   const [sheetSize, setSheetSize] = useState("15x28");
   const [resolutionDpi, setResolutionDpi] = useState(300);
   const [bitDepth, setBitDepth] = useState(16);
@@ -227,7 +227,7 @@ function TemplatesPageContent() {
     return (
       <PageContainer
         title="Choose Gambit templates"
-        subtitle="Pick Traditional or Candy, then size, resolution, and color bit"
+        subtitle="Pick Traditional or Candid, then size, resolution, and color bit"
         backHref={`/config?albumId=${albumId}`}
       >
         <p className="text-slate-600">Loading album…</p>
@@ -254,7 +254,7 @@ function TemplatesPageContent() {
         <h2 className="font-heading text-lg font-semibold text-slate-800 dark:text-slate-100">
           1. Style family
         </h2>
-        <p className="mt-1 text-sm text-slate-500">Traditional or Candy — each shows only that look.</p>
+        <p className="mt-1 text-sm text-slate-500">Traditional or Candid — each shows only that look.</p>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           {STYLE_FAMILIES.map((s) => {
             const selected = styleFamily === s.value;
@@ -351,7 +351,8 @@ function TemplatesPageContent() {
                 3. Available templates
               </h2>
               <p className="mt-1 text-sm text-slate-500">
-                {styleFamily} · {sheetSize.replace("x", "×")} · {resolutionDpi} dpi · RGB {bitDepth}-bit
+                {STYLE_FAMILIES.find((s) => s.value === styleFamily)?.label ?? styleFamily} ·{" "}
+                {sheetSize.replace("x", "×")} · {resolutionDpi} dpi · RGB {bitDepth}-bit
               </p>
             </div>
             {!loading && (
@@ -372,8 +373,10 @@ function TemplatesPageContent() {
           ) : templates.length === 0 ? (
             <Card>
               <p className="text-slate-600 dark:text-slate-400">
-                No templates match {styleFamily}, {sheetSize.replace("x", "×")}, {resolutionDpi} dpi, RGB{" "}
-                {bitDepth}-bit for this album&apos;s event.
+                No templates match{" "}
+                {STYLE_FAMILIES.find((s) => s.value === styleFamily)?.label ?? styleFamily},{" "}
+                {sheetSize.replace("x", "×")}, {resolutionDpi} dpi, RGB {bitDepth}-bit for this
+                album&apos;s event.
               </p>
               <p className="mt-2 text-sm text-slate-500">
                 Try another size or style family, or adjust event/orientation on the previous step.

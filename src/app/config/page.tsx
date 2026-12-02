@@ -158,7 +158,7 @@ export default function ConfigPage() {
   return (
     <PageContainer
       title="Event & Album Configuration"
-      subtitle={editId ? "Edit existing album" : "Set event, orientation, and sheet count — Next: Traditional or Candy, then size / dpi / bit"}
+      subtitle={editId ? "Edit existing album" : "Set event, orientation, and sheet count — Next: Traditional or Candid, then size / dpi / bit"}
       backHref="/dashboard"
     >
       <Card>
