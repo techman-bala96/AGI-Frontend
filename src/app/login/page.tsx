@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { login } from "@/lib/api";
-import { BrowseShell } from "@/components/browse/BrowseShell";
+import { StudioShell } from "@/components/browse/StudioShell";
 
 const PASSWORD_MIN = 8;
 
@@ -40,14 +40,7 @@ export default function LoginPage() {
   }
 
   return (
-    <BrowseShell
-      brandHref="/"
-      nav={
-        <Link href="/signup" className="text-sm font-medium text-white/60 hover:text-white">
-          Join
-        </Link>
-      }
-    >
+    <StudioShell ctaHref="/signup" ctaLabel="Join">
       <div className="browse-rise mx-auto flex min-h-[70vh] max-w-md flex-col justify-center px-4 py-12 sm:px-8">
         <h1 className="font-heading text-3xl font-extrabold text-white sm:text-4xl">Sign in</h1>
         <p className="mt-2 text-white/55">Continue to your cinematic album shelf</p>
@@ -104,6 +97,6 @@ export default function LoginPage() {
           </Link>
         </p>
       </div>
-    </BrowseShell>
+    </StudioShell>
   );
 }

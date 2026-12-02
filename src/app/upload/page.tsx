@@ -9,7 +9,7 @@ import {
   listAlbumImages,
   triggerAutoFill,
 } from "@/lib/api";
-import { BrowseShell } from "@/components/browse/BrowseShell";
+import { StudioShell } from "@/components/browse/StudioShell";
 
 function UploadPageContent() {
   const router = useRouter();
@@ -107,8 +107,7 @@ function UploadPageContent() {
   if (!albumId) return null;
 
   return (
-    <BrowseShell
-      variant="app"
+    <StudioShell
       footer={
         <div className="browse-dock">
           <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3">
@@ -200,7 +199,7 @@ function UploadPageContent() {
           </div>
         )}
       </div>
-    </BrowseShell>
+    </StudioShell>
   );
 }
 

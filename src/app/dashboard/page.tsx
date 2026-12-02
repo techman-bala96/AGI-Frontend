@@ -3,12 +3,9 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  dashboardInProgress,
-  dashboardCompleted,
-  dashboardFailed,
-} from "@/lib/api";
-import { BrowseShell } from "@/components/browse/BrowseShell";
+import { dashboardInProgress, dashboardCompleted, dashboardFailed } from "@/lib/api";
+import { StudioShell } from "@/components/browse/StudioShell";
+import { BrandMarkIcon } from "@/components/browse/BrandMark";
 import { PosterRail } from "@/components/browse/PosterRail";
 import { PosterCard } from "@/components/browse/PosterCard";
 
@@ -19,7 +16,6 @@ type AlbumSummary = {
   sheet_count: number;
   progress_message?: string;
   output_pdf_url?: string;
-  render_job_id?: number;
 };
 
 export default function DashboardPage() {
@@ -40,7 +36,6 @@ export default function DashboardPage() {
   }, [router]);
 
   async function load() {
-    setError("");
     try {
       const [ip, co, fa] = await Promise.all([
         dashboardInProgress(),
@@ -63,160 +58,140 @@ export default function DashboardPage() {
   }
 
   const featured = inProgress[0] || completed[0] || null;
-  const empty = !loading && inProgress.length === 0 && completed.length === 0 && failed.length === 0;
+  const empty = !loading && !inProgress.length && !completed.length && !failed.length;
 
   return (
-    <BrowseShell variant="app">
-      {/* Hero */}
-      <section className="browse-rise relative mb-10 min-h-[48vh] px-4 pt-4 sm:mb-14 sm:min-h-[56vh] sm:px-8 md:pt-8">
-        <div className="pointer-events-none absolute inset-0 overflow-hidden">
-          <div className="browse-hero-media absolute inset-0 bg-gradient-to-br from-[#2a1c14] via-[#12141c] to-[#07080b]" />
-          <div className="absolute inset-0 bg-gradient-to-r from-[var(--browse-bg)] via-[var(--browse-bg)]/70 to-transparent" />
-          <div className="absolute inset-0 bg-gradient-to-t from-[var(--browse-bg)] via-transparent to-transparent" />
-        </div>
-
-        <div className="relative max-w-2xl px-4 pt-8 sm:px-8 sm:pt-16">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 md:hidden" />
-          <div className="mb-6 hidden justify-end gap-3 md:flex">
-            <Link
-              href="/config"
-              className="cursor-pointer rounded-sm bg-[var(--studio-foil)] px-4 py-2 text-sm font-semibold text-[#100e0c] transition hover:brightness-110"
-            >
-              New album
-            </Link>
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="cursor-pointer text-sm font-medium text-white/55 transition hover:text-white"
-            >
-              Sign out
-            </button>
+    <StudioShell ctaHref="/config" ctaLabel="New album">
+      <section className="browse-rise mx-auto max-w-7xl px-4 pt-10 sm:px-6 lg:px-8">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[var(--studio-foil)]">
+              Studio
+            </p>
+            <h1 className="font-display mt-3 text-4xl text-[var(--studio-paper)] sm:text-5xl">
+              {featured ? featured.title : "Your albums"}
+            </h1>
+            <p className="mt-3 max-w-lg text-white/50">
+              {featured
+                ? featured.progress_message || `${featured.sheet_count} sheets · ${featured.status}`
+                : "Export-ready projects, in progress, and retries — same chrome on every step."}
+            </p>
           </div>
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[var(--studio-foil)]">
-            Your studio
-          </p>
-          <h1 className="font-heading mt-3 text-3xl font-extrabold leading-[1.05] tracking-tight text-[var(--studio-paper)] sm:text-5xl md:text-6xl">
-            {featured ? featured.title : "Albums, crafted for the occasion"}
-          </h1>
-          <p className="mt-4 max-w-lg text-base text-white/55 sm:text-lg">
-            {featured
-              ? featured.progress_message ||
-                `${featured.sheet_count} sheets · ${featured.status}`
-              : "Pick an Indian event pack, choose Traditional or Candid, then assemble Gambit sheets with studio edit tools."}
-          </p>
-          <div className="mt-8 flex flex-wrap gap-3">
-            {featured ? (
-              <Link
-                href={`/config?albumId=${featured.id}`}
-                className="cursor-pointer rounded-sm bg-white px-5 py-3 text-sm font-semibold text-black transition hover:bg-white/90"
-              >
-                Continue
-              </Link>
-            ) : null}
-            <Link
-              href="/config"
-              className="cursor-pointer rounded-sm border border-white/25 bg-white/5 px-5 py-3 text-sm font-semibold text-white backdrop-blur transition hover:border-white/40 hover:bg-white/10"
-            >
-              Start a new album
-            </Link>
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="cursor-pointer text-sm font-medium text-white/45 underline md:hidden"
-            >
-              Sign out
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="text-xs font-semibold uppercase tracking-[0.12em] text-white/40 hover:text-white"
+          >
+            Sign out
+          </button>
         </div>
       </section>
 
       {error && (
-        <div className="mx-4 mb-8 rounded-sm border border-red-500/30 bg-red-950/40 px-4 py-3 text-sm text-red-200 sm:mx-8">
-          {error}
-        </div>
+        <div className="mx-auto mt-4 max-w-7xl px-4 text-sm text-red-300 sm:px-8">{error}</div>
       )}
 
       {loading ? (
-        <div className="space-y-10 px-4 sm:px-8">
-          <div className="browse-shimmer h-8 w-48 rounded-sm" />
-          <div className="flex gap-4 overflow-hidden">
-            {[1, 2, 3].map((i) => (
-              <div key={i} className="browse-shimmer h-44 w-80 shrink-0 rounded-sm" />
-            ))}
-          </div>
+        <div className="mt-10 px-4 sm:px-8">
+          <div className="browse-shimmer h-40 max-w-xl rounded-sm" />
         </div>
       ) : empty ? (
-        <section className="browse-rise browse-rise-delay-1 px-4 sm:px-8">
-          <div className="max-w-xl rounded-sm border border-white/10 bg-white/[0.03] p-8">
-            <h2 className="font-heading text-2xl font-bold text-[var(--studio-paper)]">No albums yet</h2>
-            <p className="mt-2 text-white/55">
-              Create your first album — event pack, Traditional or Candid, then Gambit sheets.
-            </p>
+        <div className="mx-auto mt-10 max-w-7xl px-4 pb-20 sm:px-8">
+          <div className="rounded-sm border border-[var(--studio-foil)]/25 bg-white/[0.03] p-8">
+            <h2 className="font-display text-2xl text-[var(--studio-paper)]">No albums yet</h2>
+            <p className="mt-2 text-white/50">Start with an Indian event pack, then Traditional or Candid.</p>
             <Link
               href="/config"
-              className="mt-6 inline-flex cursor-pointer rounded-sm bg-[var(--studio-foil)] px-5 py-3 text-sm font-semibold text-[#100e0c] transition hover:brightness-110"
+              className="mt-6 inline-flex rounded-sm bg-[var(--studio-foil)] px-5 py-3 text-xs font-semibold uppercase tracking-[0.1em] text-[#100e0c]"
             >
               Create album
             </Link>
           </div>
-        </section>
+        </div>
       ) : (
-        <div className="space-y-10 sm:space-y-12">
-          {inProgress.length > 0 && (
-            <div className="browse-rise browse-rise-delay-1">
-              <PosterRail title="Continue" subtitle="Albums still in motion">
-                {inProgress.map((a) => (
-                  <PosterCard
-                    key={a.id}
-                    title={a.title}
-                    meta={a.progress_message || `${a.sheet_count} sheets`}
-                    tone="ember"
-                    badge="In progress"
-                    onClick={() => router.push(`/config?albumId=${a.id}`)}
-                  />
-                ))}
-              </PosterRail>
-            </div>
-          )}
-
+        <div className="mt-10 space-y-10 pb-8">
           {completed.length > 0 && (
-            <div className="browse-rise browse-rise-delay-2">
-              <PosterRail title="Ready" subtitle="Print-ready titles">
-                {completed.map((a) => (
-                  <PosterCard
-                    key={a.id}
-                    title={a.title}
-                    meta={`${a.sheet_count} sheets`}
-                    tone="gold"
-                    badge="Ready"
-                    onClick={() => {
-                      if (a.output_pdf_url) window.open(a.output_pdf_url, "_blank");
-                      else router.push(`/config?albumId=${a.id}`);
-                    }}
-                  />
-                ))}
-              </PosterRail>
-            </div>
+            <PosterRail title="Ready to export" subtitle="Print-ready albums">
+              {completed.map((a) => (
+                <PosterCard
+                  key={a.id}
+                  title={a.title}
+                  meta={`${a.sheet_count} sheets`}
+                  tone="gold"
+                  badge="Ready"
+                  onClick={() => {
+                    if (a.output_pdf_url) window.open(a.output_pdf_url, "_blank");
+                    else router.push(`/config?albumId=${a.id}`);
+                  }}
+                />
+              ))}
+            </PosterRail>
           )}
-
+          {inProgress.length > 0 && (
+            <PosterRail title="In progress" subtitle="Continue where you left">
+              {inProgress.map((a) => (
+                <PosterCard
+                  key={a.id}
+                  title={a.title}
+                  meta={a.progress_message || a.status}
+                  tone="ember"
+                  badge="Open"
+                  onClick={() => router.push(`/config?albumId=${a.id}`)}
+                />
+              ))}
+            </PosterRail>
+          )}
           {failed.length > 0 && (
-            <div className="browse-rise browse-rise-delay-3">
-              <PosterRail title="Needs a retake" subtitle="Pick up where it stalled">
-                {failed.map((a) => (
-                  <PosterCard
-                    key={a.id}
-                    title={a.title}
-                    meta={a.status}
-                    tone="slate"
-                    badge="Retry"
-                    onClick={() => router.push(`/config?albumId=${a.id}`)}
-                  />
-                ))}
-              </PosterRail>
-            </div>
+            <PosterRail title="Needs attention" subtitle="Retry these albums">
+              {failed.map((a) => (
+                <PosterCard
+                  key={a.id}
+                  title={a.title}
+                  meta={a.status}
+                  tone="slate"
+                  badge="Retry"
+                  onClick={() => router.push(`/config?albumId=${a.id}`)}
+                />
+              ))}
+            </PosterRail>
           )}
         </div>
       )}
-    </BrowseShell>
+
+      <section className="browse-rise mx-auto max-w-7xl px-4 pb-24 sm:px-6 lg:px-8">
+        <div className="studio-gold-grid-card grid gap-6 rounded-sm p-5 md:grid-cols-3 md:p-6">
+          <div>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-white/40">Render &amp; export</p>
+            <p className="mt-3 text-sm text-[var(--studio-foil)]">PDF print ready</p>
+            <p className="mt-1 text-xs text-white/40">Recommended · 300 dpi RGB</p>
+            <p className="mt-3 text-sm text-white/55">TIFF high resolution</p>
+          </div>
+          <div className="flex flex-col items-center justify-center text-center">
+            <BrandMarkIcon size={48} className="h-12 w-12 rounded-sm opacity-90" />
+            <p className="mt-3 text-sm text-white/70">
+              {featured?.output_pdf_url
+                ? "Album generation complete. Assets ready to export."
+                : "Finish a project to unlock export."}
+            </p>
+          </div>
+          <div>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-white/40">Export summary</p>
+            <ul className="mt-3 space-y-1 text-xs text-white/50">
+              <li>15×28 · 300 dpi · 16-bit RGB</li>
+              <li>Traditional &amp; Candid looks</li>
+              <li>Print-ready PDF / TIFF</li>
+            </ul>
+            <button
+              type="button"
+              disabled={!featured?.output_pdf_url}
+              onClick={() => featured?.output_pdf_url && window.open(featured.output_pdf_url, "_blank")}
+              className="mt-4 w-full rounded-sm bg-[var(--studio-foil)] px-4 py-3 text-xs font-semibold uppercase tracking-[0.1em] text-[#100e0c] disabled:opacity-40"
+            >
+              Export album
+            </button>
+          </div>
+        </div>
+      </section>
+    </StudioShell>
   );
 }

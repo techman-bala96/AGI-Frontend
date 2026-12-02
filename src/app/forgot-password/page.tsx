@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { BrowseShell } from "@/components/browse/BrowseShell";
+import { StudioShell } from "@/components/browse/StudioShell";
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
@@ -25,7 +25,7 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <BrowseShell brandHref="/" nav={<Link href="/login" className="text-sm text-white/60 hover:text-white">Sign in</Link>}>
+    <StudioShell ctaHref="/login" ctaLabel="Sign in">
       <div className="browse-rise mx-auto flex min-h-[70vh] max-w-md flex-col justify-center px-4 py-12 sm:px-8">
         {sent ? (
           <>
@@ -66,6 +66,6 @@ export default function ForgotPasswordPage() {
           </>
         )}
       </div>
-    </BrowseShell>
+    </StudioShell>
   );
 }

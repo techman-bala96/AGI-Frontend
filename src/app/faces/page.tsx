@@ -9,7 +9,7 @@ import {
   getIdentitySampleUploadUrl,
   finalizeIdentityFromSamples,
 } from "@/lib/api";
-import { BrowseShell } from "@/components/browse/BrowseShell";
+import { StudioShell } from "@/components/browse/StudioShell";
 
 const DEFAULT_ROLES = [
   "Groom",
@@ -128,8 +128,7 @@ function FaceRegistrationPageContent() {
   if (!albumId) return null;
 
   return (
-    <BrowseShell
-      variant="app"
+    <StudioShell
       footer={
         <div className="browse-dock">
           <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3">
@@ -145,15 +144,13 @@ function FaceRegistrationPageContent() {
       }
     >
       <div className="browse-rise px-4 pt-6 sm:px-6 lg:px-8">
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--studio-foil)]">
-          Faces & roles
-        </p>
-        <h1 className="font-heading mt-2 text-3xl font-extrabold text-[var(--studio-paper)] sm:text-4xl">
-          Who belongs in this album
+        <h1 className="font-display text-3xl text-[var(--studio-foil)] sm:text-4xl md:text-5xl">
+          Face registration
         </h1>
         <p className="mt-2 max-w-xl text-sm text-white/50 sm:text-base">
-          Register face crops and event roles — not wedding-only. Upload references, then finalize.
+          Upload and manage face crop cards. Each face is linked to a role for album generation.
         </p>
+        <div className="studio-flourish mt-5 max-w-sm" aria-hidden />
       </div>
 
       {error && (
@@ -257,7 +254,7 @@ function FaceRegistrationPageContent() {
           </Link>
         </div>
       )}
-    </BrowseShell>
+    </StudioShell>
   );
 }
 

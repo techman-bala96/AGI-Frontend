@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Syne, DM_Sans } from "next/font/google";
+import { Syne, DM_Sans, Cormorant_Garamond } from "next/font/google";
 import "./globals.css";
 
 const syne = Syne({
@@ -14,15 +14,21 @@ const dmSans = DM_Sans({
   weight: ["400", "500", "600", "700"],
 });
 
+const cormorant = Cormorant_Garamond({
+  variable: "--font-display",
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+});
+
 export const metadata: Metadata = {
   title: "Album Generation Intelligence",
-  description: "Cinematic album browse for TN/India event photography — Traditional & Candid Gambit sheets.",
+  description: "Print-ready Indian event albums — Traditional & Candid Gambit sheets, studio editors.",
   manifest: "/manifest.json",
   appleWebApp: { capable: true, statusBarStyle: "black-translucent", title: "Album Generation Intelligence" },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#07080b",
+  themeColor: "#100e0c",
   width: "device-width",
   initialScale: 1,
   maximumScale: 5,
@@ -33,7 +39,7 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={`${syne.variable} ${dmSans.variable}`}>
+    <html lang="en" className={`${syne.variable} ${dmSans.variable} ${cormorant.variable}`}>
       <body className="min-h-screen antialiased">
         {children}
       </body>
