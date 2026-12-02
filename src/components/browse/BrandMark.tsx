@@ -3,7 +3,7 @@
 import Link from "next/link";
 import Image from "next/image";
 
-/** Chosen brand mark: logo C — mandala-fold album spread (no letter monogram). */
+/** Approved brand mark (mandala-fold asset) — never letter monogram; never label as “Logo C”. */
 export const BRAND_MARK_SRC = "/brand/logo-c-mandala-spread.jpg";
 export const BRAND_NAME = "Album Generation Intelligence";
 
