@@ -12,18 +12,12 @@ const EVENT_OPTIONS = [
   "Reception",
   "Engagement",
   "Baby Shower",
-  "Valaikappu",
-  "Maternity",
-  "Birthday",
-  "Retirement",
-  "Corporate Event",
-  "Anniversary",
-  "Housewarming",
-  "Annaprasanam",
-  "Upanayanam",
   "Puberty Ceremony",
   "Ear Piercing",
   "Naming Ceremony",
+  "Birthday",
+  "Anniversary",
+  "Corporate Event",
   "Others",
 ];
 
@@ -114,10 +108,10 @@ export default function ConfigPage() {
     (async () => {
       try {
         const album = await getAlbum(editId);
-        if (album.event_type_id != null) setEventTypeId(album.event_type_id);
-        if (album.orientation) setOrientation(album.orientation as "LANDSCAPE" | "PORTRAIT");
-        if (album.bit_depth != null) setBitDepth(album.bit_depth);
-        if (album.sheet_count != null) setSheetCount(album.sheet_count);
+        setEventTypeId(album.event_type_id);
+        setOrientation(album.orientation as "LANDSCAPE" | "PORTRAIT");
+        setBitDepth(album.bit_depth);
+        setSheetCount(album.sheet_count);
         setAlbumSize(album.album_size || DEFAULT_ALBUM_SIZE);
         setTitle(album.title || "Untitled Album");
       } catch {
@@ -155,8 +149,8 @@ export default function ConfigPage() {
 
   if (loading && !editId) {
     return (
-      <PageContainer title="Event & Album Configuration" step="config" albumId={editId}>
-        <p className="text-slate-600 loading-pulse">Loading…</p>
+      <PageContainer title="Event & Album Configuration">
+        <p className="text-slate-600">Loading…</p>
       </PageContainer>
     );
   }
@@ -164,10 +158,8 @@ export default function ConfigPage() {
   return (
     <PageContainer
       title="Event & Album Configuration"
-      subtitle={editId ? "Edit existing album" : "Set event, size, and sheet count — role packs follow the event type you pick"}
+      subtitle={editId ? "Edit existing album" : "Set event, orientation, and sheet count — Next: Traditional or Candy, then size / dpi / bit"}
       backHref="/dashboard"
-      step="config"
-      albumId={editId}
     >
       <Card>
         <form onSubmit={handleSubmit} className="space-y-6">
