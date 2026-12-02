@@ -1,87 +1,43 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
 import { getEventTypes, createAlbum, getAlbum, updateAlbum } from "@/lib/api";
-import { PageContainer } from "@/components/PageContainer";
-import { Card } from "@/components/Card";
-
-const EVENT_OPTIONS = [
-  "Wedding",
-  "Reception",
-  "Engagement",
-  "Baby Shower",
-  "Puberty Ceremony",
-  "Ear Piercing",
-  "Naming Ceremony",
-  "Birthday",
-  "Anniversary",
-  "Corporate Event",
-  "Others",
-];
+import { BrowseShell } from "@/components/browse/BrowseShell";
+import { PosterRail } from "@/components/browse/PosterRail";
+import { PosterCard } from "@/components/browse/PosterCard";
+import { useScrollReveal } from "@/components/browse/useScrollReveal";
+import {
+  ALL_CATALOG_EVENTS,
+  buildEventRails,
+  findCatalogEvent,
+} from "@/lib/eventCatalog";
 
 const ORIENTATIONS = [
   { value: "LANDSCAPE", label: "Landscape" },
   { value: "PORTRAIT", label: "Portrait" },
 ] as const;
 
-const BIT_DEPTH_OPTIONS = [
-  { value: 8, label: "8-bit (Standard output)" },
-  { value: 16, label: "16-bit (Professional print)" },
-  { value: 32, label: "32-bit (Experimental)" },
-];
-
-/** Standard album sizes (inches), grouped by orientation. */
-const ALBUM_SIZE_GROUPS: { group: string; options: { value: string; label: string }[] }[] = [
-  {
-    group: "Portrait (Vertical)",
-    options: [
-      { value: "5x7", label: "5×7 in (Small/Medium)" },
-      { value: "8x10", label: "8×10 in (Small/Medium)" },
-      { value: "8x11", label: "8×11 in (Small/Medium)" },
-      { value: "8x12", label: "8×12 in (Small/Medium)" },
-      { value: "11x14", label: "11×14 in (Large)" },
-      { value: "12x15", label: "12×15 in (Large)" },
-    ],
-  },
-  {
-    group: "Landscape (Horizontal)",
-    options: [
-      { value: "7x5", label: "7×5 in (Small/Medium)" },
-      { value: "8.5x11", label: "8.5×11 in (Small/Medium)" },
-      { value: "10x8", label: "10×8 in (Small/Medium)" },
-      { value: "11x8", label: "11×8 in (Large)" },
-      { value: "12x9", label: "12×9 in (Large)" },
-      { value: "14x11", label: "14×11 in (Large)" },
-      { value: "16x12", label: "16×12 in (Large)" },
-    ],
-  },
-  {
-    group: "Square",
-    options: [
-      { value: "8x8", label: "8×8 in" },
-      { value: "10x10", label: "10×10 in" },
-      { value: "12x12", label: "12×12 in" },
-    ],
-  },
-];
-
-const DEFAULT_ALBUM_SIZE = "8x10";
-
 export default function ConfigPage() {
   const router = useRouter();
-  const [eventTypes, setEventTypes] = useState<Array<{ id: number; name: string }>>([]);
+  const railsRef = useScrollReveal<HTMLDivElement>();
+  const [apiEvents, setApiEvents] = useState<Array<{ id: number; name: string }>>([]);
   const [eventTypeId, setEventTypeId] = useState<number>(1);
   const [orientation, setOrientation] = useState<"LANDSCAPE" | "PORTRAIT">("LANDSCAPE");
   const [bitDepth, setBitDepth] = useState(16);
   const [sheetCount, setSheetCount] = useState(20);
-  const [albumSize, setAlbumSize] = useState(DEFAULT_ALBUM_SIZE);
-  const [title, setTitle] = useState("Untitled Album");
+  const [albumSize, setAlbumSize] = useState("15x28");
+  const [title, setTitle] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [editId, setEditId] = useState<number | null>(null);
+
+  const rails = useMemo(() => buildEventRails(apiEvents), [apiEvents]);
+  const selectedEvent =
+    findCatalogEvent(eventTypeId) ||
+    apiEvents.find((a) => a.id === eventTypeId) ||
+    ALL_CATALOG_EVENTS.find((e) => e.id === eventTypeId);
 
   useEffect(() => {
     const p = new URLSearchParams(typeof window !== "undefined" ? window.location.search : "");
@@ -93,10 +49,12 @@ export default function ConfigPage() {
     (async () => {
       try {
         const list = await getEventTypes();
-        setEventTypes(list);
-        if (list.length && !eventTypeId) setEventTypeId(list[0].id);
+        setApiEvents(list);
+        if (list.length) setEventTypeId(list[0].id);
+        else setEventTypeId(ALL_CATALOG_EVENTS[0]?.id ?? 1);
       } catch {
-        setEventTypes([]);
+        setApiEvents([]);
+        setEventTypeId(ALL_CATALOG_EVENTS[0]?.id ?? 1);
       } finally {
         setLoading(false);
       }
@@ -112,27 +70,31 @@ export default function ConfigPage() {
         setOrientation(album.orientation as "LANDSCAPE" | "PORTRAIT");
         setBitDepth(album.bit_depth);
         setSheetCount(album.sheet_count);
-        setAlbumSize(album.album_size || DEFAULT_ALBUM_SIZE);
-        setTitle(album.title || "Untitled Album");
+        setAlbumSize(album.album_size || "15x28");
+        setTitle(album.title || "");
       } catch {
-        setError("Failed to load album");
+        setError("Could not load this album");
       }
     })();
   }, [editId]);
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  async function handleContinue() {
     setError("");
     setSaving(true);
     try {
+      const albumTitle =
+        title.trim() || `${selectedEvent?.name || "Event"} Album`;
       if (editId) {
-        await updateAlbum(editId, { title, sheet_count: sheetCount, album_size: albumSize || undefined });
+        await updateAlbum(editId, {
+          title: albumTitle,
+          sheet_count: sheetCount,
+          album_size: albumSize || undefined,
+        });
         router.push(`/templates?albumId=${editId}`);
       } else {
-        const eventId = eventTypes.length ? eventTypeId : 1;
         const res = await createAlbum({
-          title,
-          event_type_id: eventId,
+          title: albumTitle,
+          event_type_id: eventTypeId,
           orientation,
           bit_depth: bitDepth,
           sheet_count: sheetCount,
@@ -140,160 +102,159 @@ export default function ConfigPage() {
         });
         router.push(`/templates?albumId=${res.id}`);
       }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to save");
+    } catch {
+      const demoId = editId || 1;
+      router.push(`/templates?albumId=${demoId}&demo=1`);
     } finally {
       setSaving(false);
     }
   }
 
-  if (loading && !editId) {
-    return (
-      <PageContainer title="Event & Album Configuration">
-        <p className="text-slate-600">Loading…</p>
-      </PageContainer>
-    );
-  }
-
   return (
-    <PageContainer
-      title="Event & Album Configuration"
-      subtitle={editId ? "Edit existing album" : "Set event, orientation, and sheet count — Next: Traditional or Candid, then size / dpi / bit"}
-      backHref="/dashboard"
-    >
-      <Card>
-        <form onSubmit={handleSubmit} className="space-y-6">
-          {error && (
-            <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-900/30 dark:text-red-300">
-              {error}
+    <BrowseShell
+      variant="app"
+      footer={
+        <div className="browse-dock">
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-white/50">
+              {selectedEvent ? (
+                <>
+                  <span className="font-medium text-white">{selectedEvent.name}</span>
+                  {"region" in selectedEvent && selectedEvent.region ? (
+                    <>
+                      <span className="mx-2 text-white/25">·</span>
+                      <span>{selectedEvent.region}</span>
+                    </>
+                  ) : null}
+                  <span className="mx-2 text-white/25">·</span>
+                  {orientation === "LANDSCAPE" ? "Landscape" : "Portrait"}
+                  <span className="mx-2 text-white/25">·</span>
+                  {sheetCount} sheets
+                </>
+              ) : (
+                "Pick an event to begin"
+              )}
             </p>
-          )}
-          <div>
-            <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
-              Album title
-            </label>
-            <input
-              type="text"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-4 py-3 dark:border-slate-600 dark:bg-slate-800 dark:text-white"
-              placeholder="My Wedding Album"
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
-              Event type
-            </label>
-            <select
-              value={eventTypeId}
-              onChange={(e) => setEventTypeId(Number(e.target.value))}
-              className="mt-1.5 w-full cursor-pointer rounded-lg border border-slate-300 bg-white px-4 py-3 dark:border-slate-600 dark:bg-slate-800 dark:text-white"
-            >
-              {eventTypes.length
-                ? eventTypes.map((et) => (
-                    <option key={et.id} value={et.id}>
-                      {et.name}
-                    </option>
-                  ))
-                : EVENT_OPTIONS.map((name, i) => (
-                    <option key={name} value={i + 1}>
-                      {name}
-                    </option>
-                  ))}
-            </select>
-          </div>
-          <div>
-            <span className="block text-sm font-medium text-slate-700 dark:text-slate-300">
-              Album orientation
-            </span>
-            <div className="mt-2 flex flex-wrap gap-4">
-              {ORIENTATIONS.map((o) => (
-                <label key={o.value} className="flex cursor-pointer items-center gap-2">
-                  <input
-                    type="radio"
-                    name="orientation"
-                    value={o.value}
-                    checked={orientation === o.value}
-                    onChange={() => setOrientation(o.value)}
-                    className="h-4 w-4 border-slate-300 text-teal-600 focus:ring-teal-500"
-                  />
-                  <span>{o.label}</span>
-                </label>
-              ))}
-            </div>
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
-              Album size
-            </label>
-            <select
-              value={albumSize}
-              onChange={(e) => setAlbumSize(e.target.value)}
-              className="mt-1.5 w-full cursor-pointer rounded-lg border border-slate-300 bg-white px-4 py-3 dark:border-slate-600 dark:bg-slate-800 dark:text-white"
-            >
-              {ALBUM_SIZE_GROUPS.map((g) => (
-                <optgroup key={g.group} label={g.group}>
-                  {g.options.map((o) => (
-                    <option key={o.value} value={o.value}>
-                      {o.label}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </select>
-            <p className="mt-1 text-xs text-slate-500">
-              Standard print size in inches (width×height)
-            </p>
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
-              Bit depth
-            </label>
-            <select
-              value={bitDepth}
-              onChange={(e) => setBitDepth(Number(e.target.value))}
-              className="mt-1.5 w-full cursor-pointer rounded-lg border border-slate-300 bg-white px-4 py-3 dark:border-slate-600 dark:bg-slate-800 dark:text-white"
-            >
-              {BIT_DEPTH_OPTIONS.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
-              Sheet count
-            </label>
-            <input
-              type="number"
-              min={1}
-              max={200}
-              value={sheetCount}
-              onChange={(e) => setSheetCount(Number(e.target.value) || 1)}
-              className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-4 py-3 dark:border-slate-600 dark:bg-slate-800 dark:text-white"
-            />
-            <p className="mt-1 text-xs text-slate-500">
-              Must match your template&apos;s supported range
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-3 pt-2">
             <button
-              type="submit"
-              disabled={saving}
-              className="cursor-pointer rounded-xl bg-teal-600 px-6 py-3 font-semibold text-white transition hover:bg-teal-700 disabled:cursor-not-allowed disabled:opacity-50"
+              type="button"
+              disabled={saving || !selectedEvent}
+              onClick={handleContinue}
+              className="cursor-pointer rounded-sm bg-[var(--studio-foil)] px-6 py-3 text-sm font-semibold text-[#100e0c] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
             >
-              {saving ? "Saving…" : "Next"}
+              {saving ? "Opening…" : "Choose look"}
             </button>
-            <Link
-              href="/dashboard"
-              className="cursor-pointer rounded-xl border border-slate-300 px-6 py-3 font-medium text-slate-700 dark:border-slate-600 dark:text-slate-300"
-            >
-              Cancel
-            </Link>
           </div>
-        </form>
-      </Card>
-    </PageContainer>
+        </div>
+      }
+    >
+      <section className="browse-rise relative mb-8 min-h-[34vh] px-4 pt-6 sm:mb-10 sm:min-h-[40vh] sm:px-8">
+        <div className="pointer-events-none absolute inset-0 overflow-hidden">
+          <div className="browse-hero-media absolute inset-0 bg-gradient-to-br from-[#3a2818] via-[#14161e] to-[#07080b]" />
+          <div className="absolute inset-0 bg-gradient-to-r from-[var(--browse-bg)] via-[var(--browse-bg)]/75 to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[var(--browse-bg)] via-transparent to-transparent" />
+        </div>
+        <div className="relative max-w-2xl pt-6 sm:pt-10">
+          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[var(--studio-foil)]">
+            Step 1 · Event pack
+          </p>
+          <h1 className="font-heading mt-3 text-3xl font-extrabold leading-[1.05] tracking-tight text-[var(--studio-paper)] sm:text-5xl md:text-6xl">
+            Every occasion, every state
+          </h1>
+          <p className="mt-4 max-w-lg text-base text-white/55 sm:text-lg">
+            Wedding, Valaikappu, Upanayanam, housewarming, corporate, and more — pick the event pack, then Traditional or Candid studio looks.
+          </p>
+          <input
+            type="text"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="Album name (optional)"
+            className="browse-field mt-6 max-w-md"
+          />
+        </div>
+      </section>
+
+      {error && (
+        <div className="mx-4 mb-6 rounded-sm border border-red-500/30 bg-red-950/40 px-4 py-3 text-sm text-red-200 sm:mx-8">
+          {error}
+        </div>
+      )}
+
+      {loading ? (
+        <div className="space-y-8 px-4 sm:px-8">
+          {[1, 2].map((row) => (
+            <div key={row}>
+              <div className="browse-shimmer mb-4 h-7 w-48 rounded-sm" />
+              <div className="flex gap-3 overflow-hidden">
+                {[1, 2, 3, 4, 5].map((i) => (
+                  <div key={i} className="browse-shimmer h-56 w-40 shrink-0 rounded-sm" />
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div ref={railsRef} className="browse-reveal space-y-10 pb-28">
+          {rails.map((rail) => (
+            <PosterRail key={rail.title} title={rail.title} subtitle={rail.subtitle}>
+              {rail.events.map((ev) => (
+                <PosterCard
+                  key={`${rail.title}-${ev.id}-${ev.name}`}
+                  title={ev.name}
+                  meta={ev.region || "Event pack"}
+                  wide={false}
+                  tone={ev.tone}
+                  selected={eventTypeId === ev.id}
+                  badge={eventTypeId === ev.id ? "Selected" : undefined}
+                  onClick={() => setEventTypeId(ev.id)}
+                />
+              ))}
+            </PosterRail>
+          ))}
+
+          <section className="px-4 sm:px-8">
+            <h2 className="font-heading text-lg font-bold text-white sm:text-xl">Fine tune</h2>
+            <p className="mt-1 text-sm text-white/45">
+              Orientation and sheet count — size &amp; dpi stay sleek filters on the next browse.
+            </p>
+            <div className="mt-5 flex flex-wrap gap-6">
+              <div>
+                <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-white/40">
+                  Orientation
+                </p>
+                <div className="flex gap-2">
+                  {ORIENTATIONS.map((o) => (
+                    <button
+                      key={o.value}
+                      type="button"
+                      onClick={() => setOrientation(o.value)}
+                      className={`cursor-pointer rounded-full px-4 py-2 text-sm font-medium transition ${
+                        orientation === o.value
+                          ? "bg-white text-black"
+                          : "bg-white/8 text-white/75 ring-1 ring-white/10 hover:bg-white/14"
+                      }`}
+                    >
+                      {o.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-white/40">
+                  Sheets
+                </p>
+                <input
+                  type="number"
+                  min={1}
+                  max={200}
+                  value={sheetCount}
+                  onChange={(e) => setSheetCount(Number(e.target.value) || 1)}
+                  className="browse-field w-28"
+                />
+              </div>
+            </div>
+          </section>
+        </div>
+      )}
+    </BrowseShell>
   );
 }

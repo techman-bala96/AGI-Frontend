@@ -15,14 +15,14 @@ const dmSans = DM_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "Album Builder – AI-Powered Photo Albums",
-  description: "Create beautiful event albums with AI-powered image selection and placement.",
+  title: "Album Generation Intelligence",
+  description: "Cinematic album browse for TN/India event photography — Traditional & Candid Gambit sheets.",
   manifest: "/manifest.json",
-  appleWebApp: { capable: true, statusBarStyle: "default", title: "Album Builder" },
+  appleWebApp: { capable: true, statusBarStyle: "black-translucent", title: "Album Generation Intelligence" },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0d9488",
+  themeColor: "#07080b",
   width: "device-width",
   initialScale: 1,
   maximumScale: 5,

@@ -2,6 +2,8 @@
 
 import { useEffect } from "react";
 import Link from "next/link";
+import { BrowseShell } from "@/components/browse/BrowseShell";
+import { BrandMarkIcon, BRAND_NAME } from "@/components/browse/BrandMark";
 
 export default function Home() {
   useEffect(() => {
@@ -11,38 +13,62 @@ export default function Home() {
   }, []);
 
   return (
-    <div className="relative flex min-h-screen flex-col overflow-hidden">
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,_rgba(13,148,136,0.22),_transparent_50%),radial-gradient(ellipse_at_bottom_right,_rgba(15,23,42,0.06),_transparent_45%)]" />
-      <div className="relative mx-auto flex w-full max-w-5xl flex-1 flex-col justify-center px-4 py-16 sm:px-8">
-        <p className="text-sm font-semibold uppercase tracking-[0.2em] text-teal-700 dark:text-teal-300">
-          ATU + AGI
-        </p>
-        <h1 className="mt-3 max-w-2xl font-heading text-4xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-6xl">
-          Album Builder
-        </h1>
-        <p className="mt-4 max-w-xl text-lg text-slate-600 dark:text-slate-300">
-          Register real faces, brief every PSD slot, polish photos before and after fill — then print.
-        </p>
-        <div className="mt-10 flex flex-col gap-3 sm:flex-row sm:gap-4">
+    <BrowseShell
+      brandHref="/"
+      nav={
+        <div className="flex items-center gap-3">
           <Link
             href="/login"
-            className="inline-flex min-h-12 justify-center rounded-xl bg-teal-600 px-6 py-3.5 text-base font-semibold text-white shadow-md transition hover:scale-[1.02] hover:bg-teal-700"
+            className="cursor-pointer text-sm font-medium text-white/65 transition hover:text-white"
           >
             Sign in
           </Link>
           <Link
             href="/signup"
-            className="inline-flex min-h-12 justify-center rounded-xl border-2 border-slate-300 bg-white/80 px-6 py-3.5 text-base font-semibold text-slate-700 backdrop-blur transition hover:border-teal-500 dark:border-slate-600 dark:bg-slate-800/80 dark:text-slate-200"
+            className="cursor-pointer rounded-sm bg-[var(--studio-paper)] px-3 py-2 text-sm font-semibold text-[#100e0c] transition hover:bg-white sm:px-4"
           >
-            Create account
+            Join studio
           </Link>
         </div>
-        <p className="mt-8 text-sm text-slate-500">
-          <Link href="/config" className="underline hover:text-teal-600">
-            Continue without account
-          </Link>
-        </p>
-      </div>
-    </div>
+      }
+    >
+      <section className="browse-rise relative flex min-h-[78vh] flex-col justify-end px-4 pb-16 sm:px-8 sm:pb-24">
+        <div className="pointer-events-none absolute inset-0 overflow-hidden">
+          <div className="browse-hero-media absolute inset-0 bg-gradient-to-br from-[#2a2218] via-[#14110e] to-[#100e0c]" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[var(--browse-bg)] via-[var(--browse-bg)]/50 to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-r from-[var(--browse-bg)]/95 via-[var(--browse-bg)]/40 to-transparent" />
+        </div>
+
+        <div className="relative max-w-3xl">
+          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[var(--studio-foil)]">
+            Print-ready albums · India event studio
+          </p>
+          <h1 className="font-heading mt-4 flex flex-wrap items-center gap-3 text-3xl font-extrabold leading-[1.05] tracking-tight text-[var(--studio-paper)] sm:gap-4 sm:text-5xl md:text-6xl">
+            <span className="relative inline-flex h-14 w-14 shrink-0 overflow-hidden rounded-sm ring-1 ring-[var(--studio-foil)]/30 sm:h-16 sm:w-16 md:h-[4.5rem] md:w-[4.5rem]">
+              <BrandMarkIcon size={72} className="h-full w-full" />
+            </span>
+            <span>{BRAND_NAME}</span>
+          </h1>
+          <p className="mt-5 max-w-xl text-lg text-white/60 sm:text-xl">
+            Build ceremonial and candid albums for every Indian occasion — from Valaikappu to corporate —
+            with studio-grade edit tools on phone and desktop.
+          </p>
+          <div className="mt-10 flex flex-wrap gap-3">
+            <Link
+              href="/login"
+              className="cursor-pointer rounded-sm bg-[var(--studio-foil)] px-6 py-3.5 text-sm font-semibold text-[#100e0c] transition hover:brightness-110"
+            >
+              Sign in
+            </Link>
+            <Link
+              href="/config"
+              className="cursor-pointer rounded-sm border border-white/20 bg-white/[0.04] px-6 py-3.5 text-sm font-semibold text-[var(--studio-paper)] transition hover:border-[var(--studio-foil)]/45 hover:bg-white/[0.07]"
+            >
+              Start as guest
+            </Link>
+          </div>
+        </div>
+      </section>
+    </BrowseShell>
   );
 }
