@@ -305,6 +305,24 @@ export async function triggerRender(albumId: number): Promise<{ job_id: number; 
   return r.json();
 }
 
+export async function listRenderJobs(albumId: number): Promise<
+  Array<{
+    id: number;
+    status: string;
+    error_message?: string;
+    output_pdf_url?: string;
+    output_tiff_urls?: string[];
+    started_at?: string;
+    finished_at?: string;
+  }>
+> {
+  const r = await fetch(`${API_BASE}/albums/${albumId}/render-jobs`, {
+    headers: authHeaders(),
+  });
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+
 // ----- Slot assignments (sheets with slots) -----
 export async function listAlbumSheets(albumId: number): Promise<
   Array<{
