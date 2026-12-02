@@ -23,7 +23,8 @@ export default function Home() {
           </h1>
           <div className="studio-flourish my-5" aria-hidden />
           <p className="max-w-md text-base text-white/60 sm:text-lg">
-            AI-powered album generation that turns your candid memories into timeless, beautiful stories.
+            AI-powered album generation that turns your memories into timeless, beautiful stories —
+            Traditional, Candid, or both.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
             <Link
@@ -31,13 +32,19 @@ export default function Home() {
               className="inline-flex cursor-pointer items-center gap-2 rounded-sm bg-[var(--studio-foil)] px-5 py-3 text-xs font-semibold uppercase tracking-[0.12em] text-[#100e0c] transition hover:brightness-110"
             >
               <BrandMarkIcon size={16} className="h-4 w-4 rounded-sm" />
-              Traditional Celebrations
+              Traditional
             </Link>
             <Link
               href="/config?look=candid"
               className="studio-outline-btn inline-flex cursor-pointer rounded-sm px-5 py-3 text-xs font-semibold uppercase tracking-[0.12em]"
             >
-              Candid Moments
+              Candid
+            </Link>
+            <Link
+              href="/config?look=both"
+              className="studio-outline-btn inline-flex cursor-pointer rounded-sm px-5 py-3 text-xs font-semibold uppercase tracking-[0.12em]"
+            >
+              Traditional + Candid
             </Link>
           </div>
           <p className="mt-10 text-[10px] font-semibold uppercase tracking-[0.28em] text-white/35">

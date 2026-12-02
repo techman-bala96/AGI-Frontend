@@ -99,7 +99,7 @@ export default function DashboardPage() {
         <div className="mx-auto mt-10 max-w-7xl px-4 pb-20 sm:px-8">
           <div className="rounded-sm border border-[var(--studio-foil)]/25 bg-white/[0.03] p-8">
             <h2 className="font-display text-2xl text-[var(--studio-paper)]">No albums yet</h2>
-            <p className="mt-2 text-white/50">Start with an Indian event pack, then Traditional or Candid.</p>
+            <p className="mt-2 text-white/50">Start with an Indian event pack, then Traditional, Candid, or both.</p>
             <Link
               href="/config"
               className="mt-6 inline-flex rounded-sm bg-[var(--studio-foil)] px-5 py-3 text-xs font-semibold uppercase tracking-[0.1em] text-[#100e0c]"
@@ -178,7 +178,7 @@ export default function DashboardPage() {
             <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-white/40">Export summary</p>
             <ul className="mt-3 space-y-1 text-xs text-white/50">
               <li>15×28 · 300 dpi · 16-bit RGB</li>
-              <li>Traditional &amp; Candid looks</li>
+              <li>Traditional · Candid · Combined looks</li>
               <li>Print-ready PDF / TIFF</li>
             </ul>
             <button

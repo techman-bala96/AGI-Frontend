@@ -22,7 +22,7 @@ const cormorant = Cormorant_Garamond({
 
 export const metadata: Metadata = {
   title: "Album Generation Intelligence",
-  description: "Print-ready Indian event albums — Traditional & Candid Gambit sheets, studio editors.",
+  description: "Print-ready Indian event albums — Traditional, Candid, or combined Gambit sheets, studio editors.",
   manifest: "/manifest.json",
   appleWebApp: { capable: true, statusBarStyle: "black-translucent", title: "Album Generation Intelligence" },
 };

@@ -9,6 +9,7 @@ import {
   updateAlbum,
   type AvailableTemplate,
   type AvailableTemplateFilters,
+  type StyleFamilyFilter,
 } from "@/lib/api";
 import { StudioShell } from "@/components/browse/StudioShell";
 import { PosterRail } from "@/components/browse/PosterRail";
@@ -16,22 +17,41 @@ import { PosterCard } from "@/components/browse/PosterCard";
 import { FilterChips } from "@/components/browse/FilterChips";
 import { useScrollReveal } from "@/components/browse/useScrollReveal";
 
-const STYLE_FAMILIES = [
+const STYLE_FAMILIES: Array<{
+  value: StyleFamilyFilter;
+  label: string;
+  tagline: string;
+  description: string;
+}> = [
   {
-    value: "traditional" as const,
+    value: "traditional",
     label: "Traditional",
     tagline: "Traditional",
     description:
       "Timeless composition. Classic storytelling. Perfectly structured albums with heritage and elegance.",
   },
   {
-    value: "candid" as const,
+    value: "candid",
     label: "Candid",
     tagline: "Candid",
     description:
       "Natural moments. Real emotions. Candid storytelling captured with authenticity and soul.",
   },
+  {
+    value: "both",
+    label: "Traditional + Candid",
+    tagline: "Combined",
+    description:
+      "One album, both expressions — ceremonial structure and candid moments together.",
+  },
 ];
+
+function parseLookParam(raw: string | null): StyleFamilyFilter | null {
+  const v = (raw || "").toLowerCase();
+  if (v === "traditional" || v === "candid" || v === "both") return v;
+  if (v === "combined" || v === "traditional_candid" || v === "traditional+candid") return "both";
+  return null;
+}
 
 const SHEET_SIZE_OPTIONS = [
   { value: "15x28", label: "15×28" },
@@ -79,11 +99,29 @@ function normalizeOrientation(o: string | undefined | null): "LANDSCAPE" | "PORT
   return v === "PORTRAIT" ? "PORTRAIT" : "LANDSCAPE";
 }
 
-function matchesStyleFamily(t: AvailableTemplate, family: string): boolean {
+function templateFamilyKey(t: AvailableTemplate): "traditional" | "candid" | "other" {
+  const fam = (t.style_family || "").toLowerCase();
+  if (fam === "traditional" || fam === "candid") return fam;
+  const tags = (t.style_tags || []).map((x) => (x || "").toLowerCase());
+  if (tags.some((v) => v === "traditional" || v.includes("traditional"))) return "traditional";
+  if (tags.some((v) => v === "candid" || v.includes("candid"))) return "candid";
+  if (fam === "both" || (fam.includes("traditional") && fam.includes("candid"))) return "traditional";
+  return "other";
+}
+
+function matchesStyleFamily(t: AvailableTemplate, family: StyleFamilyFilter): boolean {
+  if (family === "both") {
+    const key = templateFamilyKey(t);
+    return key === "traditional" || key === "candid";
+  }
   const needle = family.toLowerCase();
-  if (t.style_family) return t.style_family.toLowerCase() === needle;
+  if (t.style_family) {
+    const fam = t.style_family.toLowerCase();
+    if (fam === needle) return true;
+    if (fam === "both") return true;
+  }
   const tags = t.style_tags || [];
-  if (tags.length === 0) return needle === "candid";
+  if (tags.length === 0) return false;
   return tags.some((tag) => {
     const v = (tag || "").toLowerCase();
     return v === needle || v.startsWith(needle) || v.includes(needle);
@@ -99,10 +137,11 @@ function TemplatesPageContent() {
   const searchParams = useSearchParams();
   const albumId = searchParams.get("albumId");
   const isDemo = searchParams.get("demo") === "1";
+  const lookFromQuery = parseLookParam(searchParams.get("look"));
   const railsRef = useScrollReveal<HTMLDivElement>();
 
-  const [styleFamily, setStyleFamily] = useState<"traditional" | "candid" | null>(
-    isDemo ? "candid" : null
+  const [styleFamily, setStyleFamily] = useState<StyleFamilyFilter | null>(
+    lookFromQuery || (isDemo ? "candid" : null)
   );
   const [sheetSize, setSheetSize] = useState("15x28");
   const [resolutionDpi, setResolutionDpi] = useState(300);
@@ -296,11 +335,11 @@ function TemplatesPageContent() {
           Choose your album style
         </h1>
         <p className="mt-2 max-w-xl text-sm text-white/50 sm:text-base">
-          Two distinct paths. Intelligent results.
+          Three paths — Traditional, Candid, or both combined.
         </p>
         <div className="studio-flourish mt-5 max-w-sm" aria-hidden />
 
-        <div className="mt-8 grid gap-4 md:grid-cols-2 md:gap-6">
+        <div className="mt-8 grid gap-4 md:grid-cols-3 md:gap-5">
           {STYLE_FAMILIES.map((s) => {
             const selected = styleFamily === s.value;
             return (
@@ -316,7 +355,9 @@ function TemplatesPageContent() {
                   className={`absolute inset-0 bg-gradient-to-br ${
                     s.value === "traditional"
                       ? "from-[#3a3018] via-[#1c1610] to-[#0a0806]"
-                      : "from-[#2a2224] via-[#181218] to-[#0a080a]"
+                      : s.value === "candid"
+                        ? "from-[#2a2224] via-[#181218] to-[#0a080a]"
+                        : "from-[#3a3018] via-[#241820] to-[#0a080a]"
                   }`}
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-transparent" />
@@ -324,7 +365,7 @@ function TemplatesPageContent() {
                   <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[var(--studio-foil)]">
                     {s.label}
                   </p>
-                  <p className="font-display mt-2 text-3xl text-[var(--studio-paper)] sm:text-4xl">{s.tagline}</p>
+                  <p className="font-display mt-2 text-2xl text-[var(--studio-paper)] sm:text-3xl">{s.tagline}</p>
                   <p className="mt-2 max-w-sm text-sm text-white/55">{s.description}</p>
                   <span className="studio-outline-btn mt-5 inline-flex w-fit rounded-sm px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.12em]">
                     Choose {s.label} →
@@ -371,9 +412,15 @@ function TemplatesPageContent() {
               {templates.map((t, i) => (
                 <PosterCard
                   key={t.id}
-                  title={`${familyMeta?.label} ${String(i + 1).padStart(2, "0")}`}
+                  title={`${t.style_family === "traditional" || t.style_family === "candid" ? t.style_family[0]!.toUpperCase() + t.style_family.slice(1) : familyMeta?.label} ${String(i + 1).padStart(2, "0")}`}
                   meta={`${t.min_sheets}–${t.max_sheets} sheets · ${sheetSize.replace("x", "×")} · ${normalizeOrientation(t.orientation) === "PORTRAIT" ? "Portrait" : "Landscape"}`}
-                  tone={styleFamily === "traditional" ? "gold" : "rose"}
+                  tone={
+                    styleFamily === "traditional" || templateFamilyKey(t) === "traditional"
+                      ? "gold"
+                      : styleFamily === "both"
+                        ? "ember"
+                        : "rose"
+                  }
                   selected={selectedId === t.id}
                   previewImageUrl={t.preview_image_url}
                   previewFrames={t.preview_frames}

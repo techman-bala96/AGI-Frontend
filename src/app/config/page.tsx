@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
-import { useRouter } from "next/navigation";
+import { useState, useEffect, useMemo, Suspense } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { getEventTypes, createAlbum, getAlbum, updateAlbum } from "@/lib/api";
 import { StudioShell } from "@/components/browse/StudioShell";
 import {
@@ -10,13 +10,22 @@ import {
   findCatalogEvent,
 } from "@/lib/eventCatalog";
 
+function lookQuery(look: string | null): string {
+  const v = (look || "").toLowerCase();
+  if (v === "traditional" || v === "candid" || v === "both") return `&look=${v}`;
+  if (v === "combined" || v === "traditional_candid") return "&look=both";
+  return "";
+}
+
 const ORIENTATIONS = [
   { value: "LANDSCAPE", label: "Landscape" },
   { value: "PORTRAIT", label: "Portrait" },
 ] as const;
 
-export default function ConfigPage() {
+function ConfigPageContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const look = searchParams.get("look");
   const [apiEvents, setApiEvents] = useState<Array<{ id: number; name: string }>>([]);
   const [eventTypeId, setEventTypeId] = useState<number>(1);
   const [orientation, setOrientation] = useState<"LANDSCAPE" | "PORTRAIT">("LANDSCAPE");
@@ -104,7 +113,7 @@ export default function ConfigPage() {
           sheet_count: sheetCount,
           album_size: albumSize || undefined,
         });
-        router.push(`/templates?albumId=${editId}`);
+        router.push(`/templates?albumId=${editId}${lookQuery(look)}`);
       } else {
         const res = await createAlbum({
           title: albumTitle,
@@ -114,10 +123,10 @@ export default function ConfigPage() {
           sheet_count: sheetCount,
           album_size: albumSize || undefined,
         });
-        router.push(`/templates?albumId=${res.id}`);
+        router.push(`/templates?albumId=${res.id}${lookQuery(look)}`);
       }
     } catch {
-      router.push(`/templates?albumId=${editId || 1}&demo=1`);
+      router.push(`/templates?albumId=${editId || 1}&demo=1${lookQuery(look)}`);
     } finally {
       setSaving(false);
     }
@@ -260,5 +269,13 @@ export default function ConfigPage() {
         </div>
       </div>
     </StudioShell>
+  );
+}
+
+export default function ConfigPage() {
+  return (
+    <Suspense fallback={null}>
+      <ConfigPageContent />
+    </Suspense>
   );
 }

@@ -101,8 +101,11 @@ export async function updateAlbum(albumId: number, data: { title?: string; sheet
 
 // ----- Templates (Page 3) -----
 /** Catalog filters for Gambit template selection (Traditional/Candid funnel). */
+export type StyleFamilyFilter = "traditional" | "candid" | "both";
+
 export type AvailableTemplateFilters = {
-  style_family?: "traditional" | "candid";
+  /** traditional | candid | both (Traditional + Candid combined) */
+  style_family?: StyleFamilyFilter;
   sheet_size?: string;
   resolution_dpi?: number;
   bit_depth?: number;
@@ -139,9 +142,14 @@ export async function getAvailableTemplates(
   filters?: AvailableTemplateFilters
 ): Promise<AvailableTemplate[]> {
   const params = new URLSearchParams();
-  if (filters?.style_family) params.set("style_family", filters.style_family);
-  // ATU bridge historically used style_type; send both for forward-compat
-  if (filters?.style_family) params.set("style_type", filters.style_family);
+  if (filters?.style_family) {
+    // Combined look: send both for backends that understand it; also style_type alias
+    params.set("style_family", filters.style_family);
+    params.set("style_type", filters.style_family);
+    if (filters.style_family === "both") {
+      params.set("style_families", "traditional,candid");
+    }
+  }
   if (filters?.sheet_size) params.set("sheet_size", filters.sheet_size);
   if (filters?.resolution_dpi != null) params.set("resolution_dpi", String(filters.resolution_dpi));
   if (filters?.bit_depth != null) params.set("bit_depth", String(filters.bit_depth));
