@@ -84,6 +84,8 @@ function BackgroundPageContent() {
       title="Background & color"
       subtitle="Set a global background for all sheets (per-sheet overrides available later)"
       backHref={`/templates?albumId=${albumId}`}
+      albumId={albumId}
+      step="background"
     >
       <Card>
         <form onSubmit={handleSubmit} className="space-y-6">

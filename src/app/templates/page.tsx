@@ -79,8 +79,10 @@ function TemplatesPageContent() {
         title="Choose a template"
         subtitle="Templates filtered by your album's event type, orientation, and sheet count"
         backHref={`/config?albumId=${albumId}`}
+        albumId={albumId}
+        step="templates"
       >
-        <p className="text-slate-600">Loading templates…</p>
+        <p className="text-slate-600 loading-pulse">Loading templates…</p>
       </PageContainer>
     );
   }
@@ -90,6 +92,8 @@ function TemplatesPageContent() {
       title="Choose a template"
       subtitle="Templates filtered by your album’s event type, orientation, and sheet count"
       backHref={`/config?albumId=${albumId}`}
+      albumId={albumId}
+      step="templates"
     >
       {error && (
         <div className="mb-6 rounded-xl bg-red-50 px-4 py-3 text-red-700 dark:bg-red-900/30 dark:text-red-300">
