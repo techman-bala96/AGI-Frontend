@@ -1,16 +1,24 @@
 "use client";
 
-/** Locked brand asset: Logo C — mandala-fold album spine (no lettermarks). */
-export const LOGO_C_SRC = "/brand/logo-c-mandala-spread.jpg";
-
 /**
- * Distinct product mark for Album Generation Intelligence.
- * Uses locked Logo C (mandala-spread). Never "AG" letterforms.
+ * App brand helpers — re-export the unified studio mark.
+ * Mandala-fold album spine asset; never letter monograms.
  */
+export {
+  BRAND_MARK_SRC,
+  BRAND_NAME,
+  BrandMarkIcon,
+  BrandLockup as StudioBrandLockup,
+} from "@/components/browse/BrandMark";
+export { BRAND_MARK_SRC as LOGO_C_SRC } from "@/components/browse/BrandMark";
+
+import { BrandMarkIcon, BRAND_NAME } from "@/components/browse/BrandMark";
+
+/** Compact mark for editor chrome / lockups. */
 export function BrandMark({
   size = 28,
   className = "",
-  title = "Album Generation Intelligence",
+  title = BRAND_NAME,
   rounded = true,
 }: {
   size?: number;
@@ -19,17 +27,13 @@ export function BrandMark({
   rounded?: boolean;
 }) {
   return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src={LOGO_C_SRC}
-      width={size}
-      height={size}
-      alt={title}
+    <span
       title={title}
-      className={`shrink-0 object-cover ${rounded ? "rounded-md" : ""} ${className}`}
+      className={`inline-flex shrink-0 overflow-hidden ${rounded ? "rounded-sm" : ""} ${className}`}
       style={{ width: size, height: size }}
-      draggable={false}
-    />
+    >
+      <BrandMarkIcon size={size} className="h-full w-full" />
+    </span>
   );
 }
 
@@ -48,22 +52,22 @@ export function BrandLockup({
   return (
     <div
       className={`flex items-center gap-2.5 ${
-        inverted ? "text-amber-100/95" : "text-teal-800 dark:text-teal-200"
+        inverted ? "text-[#e8e6e3]" : "text-teal-800 dark:text-teal-200"
       } ${className}`}
     >
-      <BrandMark size={size} className="ring-1 ring-amber-500/30" />
+      <BrandMark size={size} className="ring-1 ring-white/15" />
       <div className="min-w-0 leading-tight">
         <p
           className={`font-heading font-bold tracking-tight ${
             compact ? "text-sm" : "text-base sm:text-lg"
           }`}
         >
-          Album Generation Intelligence
+          {BRAND_NAME}
         </p>
         {!compact && (
           <p
             className={`text-[10px] font-medium uppercase tracking-[0.14em] ${
-              inverted ? "text-amber-200/55" : "text-slate-500"
+              inverted ? "text-white/45" : "text-slate-500"
             }`}
           >
             Photo &amp; template studio

@@ -18,7 +18,6 @@ import {
   matchToolShortcut,
   type EditorToolId,
 } from "@/lib/editor-shortcuts";
-import { BrandLockup, BrandMark } from "@/components/brand/BrandMark";
 import {
   CurvesPanel,
   HistoryPanel,
@@ -28,6 +27,10 @@ import {
   Slider,
   ToneSliders,
 } from "@/components/editor/EditorPanels";
+import {
+  EditorShell,
+  type EditorShellPanelId,
+} from "@/components/editor/EditorShell";
 
 type HistoryEntry = {
   label: string;
@@ -46,19 +49,19 @@ const PRINT_FONTS = [
 ];
 
 const TOOL_RAIL: { id: EditorToolId; label: string; tip: string }[] = [
-  { id: "move", label: "Mv", tip: "Move (V)" },
-  { id: "crop", label: "Cr", tip: "Crop (C)" },
-  { id: "transform", label: "Tr", tip: "Transform (T)" },
-  { id: "brush", label: "Br", tip: "Mask brush (B)" },
-  { id: "heal", label: "He", tip: "Spot heal (J)" },
-  { id: "clone", label: "Cl", tip: "Clone (S)" },
-  { id: "tone", label: "Tn", tip: "Tone (U)" },
-  { id: "curves", label: "Cv", tip: "Curves (Y)" },
-  { id: "mask", label: "Mk", tip: "Mask (M)" },
-  { id: "text", label: "Tx", tip: "Text (I)" },
-  { id: "fit", label: "Ft", tip: "Slot fit (F)" },
-  { id: "hand", label: "Hn", tip: "Hand (H)" },
-  { id: "zoom", label: "Zm", tip: "Zoom (Z)" },
+  { id: "move", label: "V", tip: "Move" },
+  { id: "crop", label: "C", tip: "Crop" },
+  { id: "transform", label: "T", tip: "Transform" },
+  { id: "brush", label: "B", tip: "Mask brush" },
+  { id: "heal", label: "J", tip: "Spot heal" },
+  { id: "clone", label: "S", tip: "Clone stamp" },
+  { id: "tone", label: "U", tip: "Tone" },
+  { id: "curves", label: "Y", tip: "Curves" },
+  { id: "mask", label: "M", tip: "Mask" },
+  { id: "text", label: "I", tip: "Type" },
+  { id: "fit", label: "F", tip: "Slot fit" },
+  { id: "hand", label: "H", tip: "Hand" },
+  { id: "zoom", label: "Z", tip: "Zoom" },
 ];
 
 export type PhotoEditorSavePayload = {
@@ -112,9 +115,11 @@ export function PhotoEditorModal({
   const [maskErase, setMaskErase] = useState(false);
   const [cloneSource, setCloneSource] = useState<{ x: number; y: number } | null>(null);
   const [activeLayerId, setActiveLayerId] = useState<string | null>("base-image");
-  const [rightTab, setRightTab] = useState<"props" | "layers" | "history" | "keys">("props");
-  const [viewZoom, setViewZoom] = useState(1);
+  const [rightTab, setRightTab] = useState<EditorShellPanelId>("adjust");
+  const [viewZoom, setViewZoom] = useState(100);
   const [showShortcuts, setShowShortcuts] = useState(false);
+  const [showGuides, setShowGuides] = useState(true);
+  const [mobilePanel, setMobilePanel] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
@@ -149,7 +154,7 @@ export function PhotoEditorModal({
     setError("");
     setImgReady(false);
     setCloneSource(null);
-    setViewZoom(1);
+    setViewZoom(100);
   }, [initialEdit, initialCrop, initialRotation]);
 
   useEffect(() => {
@@ -415,7 +420,7 @@ export function PhotoEditorModal({
         return;
       }
       if (e.key === "0") {
-        setViewZoom(1);
+        setViewZoom(100);
         return;
       }
       if (e.key === "?" || (e.shiftKey && e.key === "/")) {
@@ -637,104 +642,175 @@ export function PhotoEditorModal({
       )
     : TOOL_RAIL;
 
-  return (
-    <div
-      className="fixed inset-0 z-[60] flex flex-col bg-[#0b1220] text-zinc-100"
-      style={{ ["--editor-bg" as string]: "#0b1220" }}
-      role="dialog"
-      aria-modal="true"
-      aria-label={title}
-    >
-      {/* Top bar — brand mark + name, never lettermark */}
-      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-zinc-800 bg-[#0f172a] px-3 py-2 sm:px-4">
-        <div className="flex min-w-0 items-center gap-3">
-          <BrandLockup compact inverted markSize={40} className="!gap-2" />
-          <div className="hidden h-6 w-px bg-zinc-700 sm:block" />
-          <div className="min-w-0">
-            <h2 className="truncate font-heading text-sm font-bold sm:text-base">{title}</h2>
-            <p className="hidden text-[10px] text-zinc-500 sm:block">
-              Layers · masks · transform · heal · history · shortcuts
-            </p>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center justify-end gap-1.5">
-          <PanelButton onClick={undo} disabled={historyIndex <= 0}>
-            Undo
-          </PanelButton>
-          <PanelButton onClick={redo} disabled={historyIndex >= history.length - 1}>
-            Redo
-          </PanelButton>
-          <PanelButton onClick={reset}>Reset</PanelButton>
-          <PanelButton onClick={() => setShowShortcuts((v) => !v)} active={showShortcuts}>
-            ?
-          </PanelButton>
-          <PanelButton onClick={onClose} disabled={saving}>
-            Cancel
-          </PanelButton>
-          <button
-            type="button"
-            disabled={saving || !imgReady}
-            onClick={() => void handleSave()}
-            className="min-h-8 rounded-md bg-teal-600 px-3 text-[11px] font-bold text-white hover:bg-teal-500 disabled:opacity-40"
-          >
-            {saving ? "Saving…" : "Save edits"}
-          </button>
-        </div>
-      </header>
+  const scale = viewZoom / 100;
 
-      <div className="flex min-h-0 flex-1">
-        {/* Left tool rail */}
-        <nav
-          className="flex w-12 shrink-0 flex-col items-center gap-1 overflow-y-auto border-r border-zinc-800 bg-[#0f172a] py-2 sm:w-14"
-          aria-label="Editor tools"
-        >
-          <BrandMark size={34} className="mb-2 ring-1 ring-amber-500/35 shadow-[0_0_0_1px_rgba(0,0,0,0.4)]" />
-          {railTools.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              title={t.tip}
-              aria-label={t.tip}
-              aria-pressed={tool === t.id}
-              onClick={() => {
-                setTool(t.id);
-                if (t.id === "layers") setRightTab("layers");
-                if (["tone", "curves", "crop", "transform", "fit", "text", "mask"].includes(t.id)) {
-                  setRightTab("props");
-                }
-              }}
-              className={`flex h-9 w-9 flex-col items-center justify-center rounded-md text-[10px] font-bold transition sm:h-10 sm:w-10 ${
-                tool === t.id
-                  ? "bg-teal-600 text-white shadow"
-                  : "text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
-        </nav>
-
-        {/* Canvas */}
-        <main className="relative flex min-w-0 flex-1 flex-col bg-[radial-gradient(ellipse_at_center,#1e293b_0%,#0b1220_70%)]">
-          <div className="flex items-center justify-between gap-2 border-b border-zinc-800/80 px-3 py-1.5 text-[10px] text-zinc-500">
-            <span>
-              Tool: <strong className="text-zinc-300">{tool}</strong>
-              {(tool === "brush" || tool === "mask" || tool === "heal" || tool === "clone") && (
-                <> · brush {brushSize}px {maskErase && tool !== "heal" ? "· erase" : ""}</>
+  const panelContent = (
+    <>
+      {rightTab === "layers" && (
+        <LayersPanel
+          layers={edit.layers || []}
+          activeId={activeLayerId}
+          onSelect={setActiveLayerId}
+          onToggleVisible={(id) => {
+            const ly = (edit.layers || []).find((l) => l.id === id);
+            if (ly) updateLayer(id, { visible: !ly.visible });
+          }}
+          onToggleLock={(id) => {
+            const ly = (edit.layers || []).find((l) => l.id === id);
+            if (ly) updateLayer(id, { locked: !ly.locked });
+          }}
+          onOpacity={(id, opacity) => updateLayer(id, { opacity })}
+          onBlend={(id, mode) => updateLayer(id, { blendMode: mode })}
+          onReorder={reorderLayer}
+          onDelete={(id) =>
+            commit("Delete layer", {
+              edit: { ...edit, layers: (edit.layers || []).filter((l) => l.id !== id) },
+            })
+          }
+          onAddOverlay={addOverlayLayer}
+          onAddAdjust={addAdjustLayer}
+        />
+      )}
+      {rightTab === "history" && (
+        <HistoryPanel entries={history} index={historyIndex} onJump={jumpHistory} />
+      )}
+      {rightTab === "keys" && <ShortcutsCheatSheet />}
+      {(rightTab === "adjust" || rightTab === "props") && (
+        <div className="space-y-3 px-1 text-xs text-white/80">
+          {(tool === "tone" || tool === "move" || rightTab === "adjust") && tool !== "curves" && tool !== "crop" && tool !== "transform" && tool !== "fit" && tool !== "text" && tool !== "brush" && tool !== "mask" && tool !== "heal" && tool !== "clone" && (
+            <ToneSliders
+              edit={edit}
+              onTone={(key, value) =>
+                commit(`Tone ${String(key)}`, { edit: { ...edit, [key]: value } })
+              }
+            />
+          )}
+          {tool === "curves" && (
+            <CurvesPanel
+              curves={edit.curves || DEFAULT_CURVES}
+              onChange={(curves: CurvesParams) => commit("Curves", { edit: { ...edit, curves } })}
+            />
+          )}
+          {tool === "crop" && (
+            <>
+              <Slider label="Straighten" value={crop.straighten || 0} min={-45} max={45} onChange={(v) => commit("Straighten", { crop: { ...crop, straighten: v } })} />
+              <div className="flex flex-wrap gap-1">
+                <PanelButton onClick={() => commit("Rotate 90°", { rotation: (rotation + 90) % 360 })}>Rotate 90°</PanelButton>
+                <PanelButton onClick={() => commit("Flip H", { edit: { ...edit, flipH: !edit.flipH } })}>Flip H</PanelButton>
+                <PanelButton onClick={() => commit("Flip V", { edit: { ...edit, flipV: !edit.flipV } })}>Flip V</PanelButton>
+              </div>
+              <Slider label="Crop X%" value={crop.x} min={0} max={40} onChange={(v) => commit("Crop X", { crop: { ...crop, x: v, width: Math.min(100 - v, crop.width) } })} />
+              <Slider label="Crop Y%" value={crop.y} min={0} max={40} onChange={(v) => commit("Crop Y", { crop: { ...crop, y: v, height: Math.min(100 - v, crop.height) } })} />
+              <Slider label="Crop W%" value={crop.width} min={20} max={100} onChange={(v) => commit("Crop W", { crop: { ...crop, width: Math.min(v, 100 - crop.x) } })} />
+              <Slider label="Crop H%" value={crop.height} min={20} max={100} onChange={(v) => commit("Crop H", { crop: { ...crop, height: Math.min(v, 100 - crop.y) } })} />
+            </>
+          )}
+          {tool === "transform" && (
+            <>
+              <Slider label="Rotate" value={edit.transformRotate ?? 0} min={-45} max={45} onChange={(v) => commit("Transform rotate", { edit: { ...edit, transformRotate: v } })} />
+              <Slider label="Scale X %" value={Math.round((edit.transformScaleX ?? 1) * 100)} min={50} max={200} onChange={(v) => commit("Scale X", { edit: { ...edit, transformScaleX: v / 100 } })} />
+              <Slider label="Scale Y %" value={Math.round((edit.transformScaleY ?? 1) * 100)} min={50} max={200} onChange={(v) => commit("Scale Y", { edit: { ...edit, transformScaleY: v / 100 } })} />
+            </>
+          )}
+          {tool === "fit" && (
+            <>
+              <div className="flex flex-wrap gap-1">
+                {(["cover", "contain", "fill"] as const).map((m) => (
+                  <PanelButton key={m} active={(edit.fitMode || "cover") === m} onClick={() => commit(`Fit ${m}`, { edit: { ...edit, fitMode: m } })}>{m}</PanelButton>
+                ))}
+              </div>
+              <Slider label="Zoom" value={Math.round(((edit.zoom ?? 1) - 0.5) * 100)} min={0} max={150} onChange={(v) => commit("Zoom", { edit: { ...edit, zoom: 0.5 + v / 100 } })} />
+              <Slider label="Pan X" value={edit.panX ?? 0} min={-40} max={40} onChange={(v) => commit("Pan X", { edit: { ...edit, panX: v } })} />
+              <Slider label="Pan Y" value={edit.panY ?? 0} min={-40} max={40} onChange={(v) => commit("Pan Y", { edit: { ...edit, panY: v } })} />
+            </>
+          )}
+          {(tool === "brush" || tool === "mask" || tool === "heal" || tool === "clone") && (
+            <>
+              <Slider label="Brush size" value={brushSize} min={4} max={120} onChange={setBrushSize} />
+              {(tool === "brush" || tool === "mask") && (
+                <PanelButton active={maskErase} onClick={() => setMaskErase((v) => !v)}>
+                  {maskErase ? "Erase mode" : "Paint mode"}
+                </PanelButton>
+              )}
+              {tool === "heal" && (
+                <PanelButton onClick={() => commit("Clear heals", { edit: { ...edit, healStrokes: [] } })}>Clear heals</PanelButton>
               )}
               {tool === "clone" && (
-                <> · {cloneSource ? "Alt+click reset source" : "Alt+click set source"}</>
+                <PanelButton onClick={() => commit("Clear clones", { edit: { ...edit, cloneStrokes: [] } })}>Clear clones</PanelButton>
               )}
-            </span>
-            <span className="tabular-nums">View {Math.round(viewZoom * 100)}%</span>
-          </div>
-          <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto p-3 sm:p-6">
+            </>
+          )}
+          {tool === "text" && (
+            <>
+              <input value={textDraft} onChange={(e) => setTextDraft(e.target.value)} className="w-full rounded border border-white/15 bg-[#1e1e1e] px-2 py-2 text-sm" />
+              <PanelButton onClick={addTextLayer} className="w-full">Place text</PanelButton>
+            </>
+          )}
+          {showShortcuts && <ShortcutsCheatSheet />}
+        </div>
+      )}
+    </>
+  );
+
+  return (
+    <div className="fixed inset-0 z-[60]">
+      <EditorShell
+        mode="photo"
+        title={title}
+        subtitle="Layers · masks · heal · clone · adjust · history — Photoshop-class web surface"
+        tools={railTools}
+        tool={tool}
+        onToolChange={(id) => {
+          setTool(id as EditorToolId);
+          if (id === "layers") setRightTab("layers");
+          else if (id === "tone" || id === "curves") setRightTab("adjust");
+          else if (["crop", "transform", "fit", "text", "mask", "brush", "heal", "clone"].includes(id)) setRightTab("props");
+        }}
+        panel={rightTab}
+        onPanelChange={setRightTab}
+        panels={["layers", "adjust", "history", "props", "keys"]}
+        panelContent={panelContent}
+        zoom={viewZoom}
+        onZoomChange={setViewZoom}
+        showGuides={showGuides}
+        onToggleGuides={() => setShowGuides((g) => !g)}
+        canUndo={historyIndex > 0}
+        canRedo={historyIndex < history.length - 1}
+        onUndo={undo}
+        onRedo={redo}
+        mobilePanelOpen={mobilePanel}
+        onMobilePanelToggle={() => setMobilePanel((v) => !v)}
+        headerActions={
+          <>
+            <PanelButton onClick={reset}>Reset</PanelButton>
+            <PanelButton onClick={onClose} disabled={saving}>Cancel</PanelButton>
+            <button
+              type="button"
+              disabled={saving || !imgReady}
+              onClick={() => void handleSave()}
+              className="rounded bg-[var(--browse-ember)] px-3 py-1 text-[11px] font-bold text-black disabled:opacity-40"
+            >
+              {saving ? "Saving…" : "Save"}
+            </button>
+          </>
+        }
+        options={
+          <>
+            {(tool === "brush" || tool === "mask" || tool === "heal" || tool === "clone") && (
+              <span className="text-white/50">brush {brushSize}px</span>
+            )}
+            {error ? <span className="text-red-300">{error}</span> : null}
+          </>
+        }
+        canvas={
+          <div className="flex h-full items-center justify-center p-4">
             <div
               ref={stageRef}
-              className="relative max-h-full max-w-full overflow-hidden rounded-sm shadow-2xl ring-1 ring-zinc-700"
+              className="relative max-h-full overflow-hidden rounded-sm shadow-2xl ring-1 ring-white/10"
               style={{
                 aspectRatio: String(slotAspect),
-                width: `min(100%, ${Math.round(720 * viewZoom)}px)`,
+                width: `min(100%, ${Math.round(720 * scale)}px)`,
+                transform: `scale(1)`,
                 cursor:
                   tool === "hand"
                     ? "grab"
@@ -751,19 +827,17 @@ export function PhotoEditorModal({
                 if (paintingRef.current) finishMaskStroke();
               }}
               onClick={() => {
-                if (tool === "zoom") setViewZoom((z) => Math.min(3, z + 0.15));
+                if (tool === "zoom") setViewZoom((z) => Math.min(400, z + 15));
               }}
               onContextMenu={(e) => {
                 if (tool === "zoom") {
                   e.preventDefault();
-                  setViewZoom((z) => Math.max(0.4, z - 0.15));
+                  setViewZoom((z) => Math.max(25, z - 15));
                 }
               }}
             >
               {!imgReady && !error && (
-                <p className="absolute inset-0 flex items-center justify-center text-sm text-zinc-400">
-                  Loading image…
-                </p>
+                <p className="absolute inset-0 flex items-center justify-center text-sm text-white/50">Loading image…</p>
               )}
               {imgReady && (
                 // eslint-disable-next-line @next/next/no-img-element
@@ -779,11 +853,9 @@ export function PhotoEditorModal({
                   }}
                 />
               )}
-
-              {/* Crop guides */}
               {tool === "crop" && (
                 <div
-                  className="pointer-events-none absolute border-2 border-teal-400/80"
+                  className="pointer-events-none absolute border-2 border-[var(--browse-ember)]/80"
                   style={{
                     left: `${crop.x}%`,
                     top: `${crop.y}%`,
@@ -791,92 +863,54 @@ export function PhotoEditorModal({
                     height: `${crop.height}%`,
                     boxShadow: "0 0 0 9999px rgba(0,0,0,0.45)",
                   }}
-                >
-                  <div className="absolute inset-0 grid grid-cols-3 grid-rows-3">
-                    {Array.from({ length: 9 }).map((_, i) => (
-                      <div key={i} className="border border-white/20" />
-                    ))}
-                  </div>
-                </div>
+                />
               )}
-
-              {/* Transform handles */}
-              {tool === "transform" && (
-                <div className="pointer-events-none absolute inset-[8%] border border-dashed border-amber-300/70">
+              {(tool === "transform" || tool === "move") && (
+                <div className="pointer-events-none absolute inset-[8%] border border-[var(--browse-ember)]/80">
                   {["tl", "tr", "bl", "br"].map((c) => (
                     <span
                       key={c}
-                      className={`absolute h-3 w-3 bg-amber-300 ${
+                      className={`absolute h-2.5 w-2.5 bg-[var(--browse-ember)] ${
                         c === "tl"
-                          ? "-left-1.5 -top-1.5"
+                          ? "-left-1 -top-1"
                           : c === "tr"
-                            ? "-right-1.5 -top-1.5"
+                            ? "-right-1 -top-1"
                             : c === "bl"
-                              ? "-bottom-1.5 -left-1.5"
-                              : "-bottom-1.5 -right-1.5"
+                              ? "-bottom-1 -left-1"
+                              : "-bottom-1 -right-1"
                       }`}
                     />
                   ))}
                 </div>
               )}
-
+              {showGuides && (
+                <>
+                  <div className="pointer-events-none absolute inset-y-0 left-1/2 w-px bg-cyan-400/40" />
+                  <div className="pointer-events-none absolute inset-x-0 top-1/2 h-px bg-cyan-400/40" />
+                  <div className="pointer-events-none absolute inset-[3%] border border-pink-400/30" />
+                </>
+              )}
               {(edit.healStrokes || []).map((s) => (
                 <span
                   key={s.id}
                   className="pointer-events-none absolute rounded-full border border-teal-300/50 bg-teal-200/15"
-                  style={{
-                    left: `${s.x}%`,
-                    top: `${s.y}%`,
-                    width: s.radius,
-                    height: s.radius,
-                    transform: "translate(-50%, -50%)",
-                  }}
+                  style={{ left: `${s.x}%`, top: `${s.y}%`, width: s.radius, height: s.radius, transform: "translate(-50%, -50%)" }}
                 />
               ))}
-              {(edit.cloneStrokes || []).map((s) => (
-                <span
-                  key={s.id}
-                  className="pointer-events-none absolute rounded-full border border-violet-300/50 bg-violet-200/10"
-                  style={{
-                    left: `${s.x}%`,
-                    top: `${s.y}%`,
-                    width: s.radius,
-                    height: s.radius,
-                    transform: "translate(-50%, -50%)",
-                  }}
-                />
-              ))}
-              {cloneSource && tool === "clone" && (
-                <span
-                  className="pointer-events-none absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-violet-400"
-                  style={{ left: `${cloneSource.x}%`, top: `${cloneSource.y}%` }}
-                />
-              )}
               {(edit.textOverlays || []).map((t) => (
                 <span
                   key={t.id}
                   className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 font-heading drop-shadow"
-                  style={{
-                    left: `${t.x}%`,
-                    top: `${t.y}%`,
-                    fontFamily: t.fontFamily,
-                    fontSize: t.fontSize,
-                    color: t.color,
-                  }}
+                  style={{ left: `${t.x}%`, top: `${t.y}%`, fontFamily: t.fontFamily, fontSize: t.fontSize, color: t.color }}
                 >
                   {t.text}
                 </span>
               ))}
               {(edit.mask?.strokes || []).map((stroke) => (
-                <svg
-                  key={stroke.id}
-                  className="pointer-events-none absolute inset-0 h-full w-full"
-                  viewBox="0 0 100 100"
-                  preserveAspectRatio="none"
-                >
+                <svg key={stroke.id} className="pointer-events-none absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none">
                   <polyline
                     fill="none"
-                    stroke={stroke.erase ? "rgba(0,0,0,0.35)" : "rgba(20,184,166,0.45)"}
+                    stroke={stroke.erase ? "rgba(0,0,0,0.35)" : "rgba(196,163,90,0.55)"}
                     strokeWidth={(stroke.radius / 100) * 8}
                     strokeLinecap="round"
                     strokeLinejoin="round"
@@ -884,410 +918,11 @@ export function PhotoEditorModal({
                   />
                 </svg>
               ))}
-              {edit.mask?.enabled && (
-                <div
-                  className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/40 to-transparent"
-                  style={{ opacity: (edit.mask.feather ?? 0.4) * (edit.mask.density ?? 1) }}
-                />
-              )}
             </div>
+            <canvas ref={canvasRef} className="hidden" />
           </div>
-          <canvas ref={canvasRef} className="hidden" />
-          {showShortcuts && (
-            <div className="absolute bottom-3 left-3 z-10 w-72 rounded-xl border border-zinc-700 bg-zinc-950/95 p-3 shadow-xl">
-              <ShortcutsCheatSheet />
-            </div>
-          )}
-        </main>
-
-        {/* Right panels */}
-        <aside className="flex w-[min(100%,300px)] shrink-0 flex-col border-l border-zinc-800 bg-[#0f172a] max-sm:absolute max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-20 max-sm:h-[42vh] max-sm:w-full max-sm:rounded-t-2xl max-sm:border-t">
-          <div className="flex border-b border-zinc-800 text-[10px] font-bold uppercase tracking-wide">
-            {(
-              [
-                ["props", "Props"],
-                ["layers", "Layers"],
-                ["history", "History"],
-                ["keys", "Keys"],
-              ] as const
-            ).map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setRightTab(id)}
-                className={`flex-1 py-2.5 ${
-                  rightTab === id ? "border-b-2 border-teal-500 text-teal-300" : "text-zinc-500"
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-
-          <div className="min-h-0 flex-1 overflow-y-auto p-3">
-            {rightTab === "layers" && (
-              <LayersPanel
-                layers={edit.layers || []}
-                activeId={activeLayerId}
-                onSelect={setActiveLayerId}
-                onToggleVisible={(id) => {
-                  const ly = (edit.layers || []).find((l) => l.id === id);
-                  if (ly) updateLayer(id, { visible: !ly.visible });
-                }}
-                onToggleLock={(id) => {
-                  const ly = (edit.layers || []).find((l) => l.id === id);
-                  if (ly) updateLayer(id, { locked: !ly.locked });
-                }}
-                onOpacity={(id, opacity) => updateLayer(id, { opacity })}
-                onBlend={(id, mode) => updateLayer(id, { blendMode: mode })}
-                onReorder={reorderLayer}
-                onDelete={(id) =>
-                  commit("Delete layer", {
-                    edit: { ...edit, layers: (edit.layers || []).filter((l) => l.id !== id) },
-                  })
-                }
-                onAddOverlay={addOverlayLayer}
-                onAddAdjust={addAdjustLayer}
-              />
-            )}
-
-            {rightTab === "history" && (
-              <HistoryPanel
-                entries={history}
-                index={historyIndex}
-                onJump={jumpHistory}
-              />
-            )}
-
-            {rightTab === "keys" && <ShortcutsCheatSheet />}
-
-            {rightTab === "props" && (
-              <div className="space-y-4 text-sm">
-                {tool === "crop" && (
-                  <>
-                    <Slider
-                      label="Straighten"
-                      value={crop.straighten || 0}
-                      min={-45}
-                      max={45}
-                      onChange={(v) => commit("Straighten", { crop: { ...crop, straighten: v } })}
-                    />
-                    <div className="grid grid-cols-2 gap-2">
-                      <PanelButton
-                        onClick={() => commit("Rotate 90°", { rotation: (rotation + 90) % 360 })}
-                      >
-                        Rotate 90°
-                      </PanelButton>
-                      <PanelButton
-                        onClick={() =>
-                          commit("Flip H", { edit: { ...edit, flipH: !edit.flipH } })
-                        }
-                      >
-                        Flip H
-                      </PanelButton>
-                      <PanelButton
-                        onClick={() =>
-                          commit("Flip V", { edit: { ...edit, flipV: !edit.flipV } })
-                        }
-                      >
-                        Flip V
-                      </PanelButton>
-                    </div>
-                    <Slider
-                      label="Crop X%"
-                      value={crop.x}
-                      min={0}
-                      max={40}
-                      onChange={(v) =>
-                        commit("Crop X", {
-                          crop: { ...crop, x: v, width: Math.min(100 - v, crop.width) },
-                        })
-                      }
-                    />
-                    <Slider
-                      label="Crop Y%"
-                      value={crop.y}
-                      min={0}
-                      max={40}
-                      onChange={(v) =>
-                        commit("Crop Y", {
-                          crop: { ...crop, y: v, height: Math.min(100 - v, crop.height) },
-                        })
-                      }
-                    />
-                    <Slider
-                      label="Crop W%"
-                      value={crop.width}
-                      min={20}
-                      max={100}
-                      onChange={(v) =>
-                        commit("Crop W", {
-                          crop: { ...crop, width: Math.min(v, 100 - crop.x) },
-                        })
-                      }
-                    />
-                    <Slider
-                      label="Crop H%"
-                      value={crop.height}
-                      min={20}
-                      max={100}
-                      onChange={(v) =>
-                        commit("Crop H", {
-                          crop: { ...crop, height: Math.min(v, 100 - crop.y) },
-                        })
-                      }
-                    />
-                  </>
-                )}
-
-                {(tool === "tone" || tool === "move") && (
-                  <ToneSliders
-                    edit={edit}
-                    onTone={(key, value) =>
-                      commit(`Tone ${String(key)}`, { edit: { ...edit, [key]: value } })
-                    }
-                  />
-                )}
-
-                {tool === "curves" && (
-                  <CurvesPanel
-                    curves={edit.curves || DEFAULT_CURVES}
-                    onChange={(curves: CurvesParams) =>
-                      commit("Curves", { edit: { ...edit, curves } })
-                    }
-                  />
-                )}
-
-                {tool === "transform" && (
-                  <>
-                    <Slider
-                      label="Rotate"
-                      value={edit.transformRotate ?? 0}
-                      min={-45}
-                      max={45}
-                      onChange={(v) =>
-                        commit("Transform rotate", { edit: { ...edit, transformRotate: v } })
-                      }
-                    />
-                    <Slider
-                      label="Scale X %"
-                      value={Math.round((edit.transformScaleX ?? 1) * 100)}
-                      min={50}
-                      max={200}
-                      onChange={(v) =>
-                        commit("Scale X", { edit: { ...edit, transformScaleX: v / 100 } })
-                      }
-                    />
-                    <Slider
-                      label="Scale Y %"
-                      value={Math.round((edit.transformScaleY ?? 1) * 100)}
-                      min={50}
-                      max={200}
-                      onChange={(v) =>
-                        commit("Scale Y", { edit: { ...edit, transformScaleY: v / 100 } })
-                      }
-                    />
-                    <Slider
-                      label="Skew X"
-                      value={edit.skewX ?? 0}
-                      min={-30}
-                      max={30}
-                      onChange={(v) => commit("Skew X", { edit: { ...edit, skewX: v } })}
-                    />
-                    <Slider
-                      label="Skew Y"
-                      value={edit.skewY ?? 0}
-                      min={-30}
-                      max={30}
-                      onChange={(v) => commit("Skew Y", { edit: { ...edit, skewY: v } })}
-                    />
-                  </>
-                )}
-
-                {tool === "fit" && (
-                  <>
-                    <p className="text-[11px] text-zinc-500">
-                      Pan / zoom the subject into the slot frame for export.
-                    </p>
-                    <div className="flex flex-wrap gap-1">
-                      {(["cover", "contain", "fill"] as const).map((m) => (
-                        <PanelButton
-                          key={m}
-                          active={(edit.fitMode || "cover") === m}
-                          onClick={() => commit(`Fit ${m}`, { edit: { ...edit, fitMode: m } })}
-                        >
-                          {m}
-                        </PanelButton>
-                      ))}
-                    </div>
-                    <Slider
-                      label="Zoom"
-                      value={Math.round(((edit.zoom ?? 1) - 0.5) * 100)}
-                      min={0}
-                      max={150}
-                      onChange={(v) =>
-                        commit("Zoom", { edit: { ...edit, zoom: 0.5 + v / 100 } })
-                      }
-                    />
-                    <Slider
-                      label="Pan X"
-                      value={edit.panX ?? 0}
-                      min={-40}
-                      max={40}
-                      onChange={(v) => commit("Pan X", { edit: { ...edit, panX: v } })}
-                    />
-                    <Slider
-                      label="Pan Y"
-                      value={edit.panY ?? 0}
-                      min={-40}
-                      max={40}
-                      onChange={(v) => commit("Pan Y", { edit: { ...edit, panY: v } })}
-                    />
-                  </>
-                )}
-
-                {(tool === "brush" || tool === "mask" || tool === "heal" || tool === "clone") && (
-                  <>
-                    <Slider label="Brush size" value={brushSize} min={4} max={120} onChange={setBrushSize} />
-                    {(tool === "brush" || tool === "mask") && (
-                      <>
-                        <PanelButton active={maskErase} onClick={() => setMaskErase((v) => !v)}>
-                          {maskErase ? "Erase mode (X)" : "Paint mode (X)"}
-                        </PanelButton>
-                        <Slider
-                          label="Mask feather"
-                          value={Math.round((edit.mask?.feather ?? 0.35) * 100)}
-                          min={0}
-                          max={100}
-                          onChange={(v) =>
-                            commit("Mask feather", {
-                              edit: {
-                                ...edit,
-                                mask: {
-                                  enabled: true,
-                                  feather: v / 100,
-                                  density: edit.mask?.density ?? 1,
-                                  strokes: edit.mask?.strokes,
-                                },
-                              },
-                            })
-                          }
-                        />
-                        <PanelButton
-                          onClick={() =>
-                            commit("Clear mask", {
-                              edit: {
-                                ...edit,
-                                mask: { enabled: false, feather: 0.35, strokes: [] },
-                              },
-                            })
-                          }
-                        >
-                          Clear mask strokes
-                        </PanelButton>
-                      </>
-                    )}
-                    {tool === "heal" && (
-                      <PanelButton
-                        onClick={() =>
-                          commit("Clear heals", { edit: { ...edit, healStrokes: [] } })
-                        }
-                      >
-                        Clear heals
-                      </PanelButton>
-                    )}
-                    {tool === "clone" && (
-                      <PanelButton
-                        onClick={() =>
-                          commit("Clear clones", { edit: { ...edit, cloneStrokes: [] } })
-                        }
-                      >
-                        Clear clones
-                      </PanelButton>
-                    )}
-                  </>
-                )}
-
-                {tool === "text" && (
-                  <>
-                    <label className="block text-[11px] text-zinc-400">
-                      Caption
-                      <input
-                        value={textDraft}
-                        onChange={(e) => setTextDraft(e.target.value)}
-                        className="mt-1 w-full rounded-md border border-zinc-700 bg-zinc-950 px-2 py-2 text-sm text-zinc-100"
-                      />
-                    </label>
-                    <PanelButton onClick={addTextLayer} className="w-full">
-                      Place text on photo
-                    </PanelButton>
-                    <p className="text-[10px] text-zinc-500">
-                      Print-safe fonts: {PRINT_FONTS.join(", ")}
-                    </p>
-                  </>
-                )}
-
-                {tool === "hand" && (
-                  <p className="text-[11px] text-zinc-500">Drag the canvas to pan the view.</p>
-                )}
-                {tool === "zoom" && (
-                  <>
-                    <p className="text-[11px] text-zinc-500">
-                      Click to zoom in · right-click to zoom out · 0 to fit.
-                    </p>
-                    <Slider
-                      label="View zoom %"
-                      value={Math.round(viewZoom * 100)}
-                      min={40}
-                      max={300}
-                      onChange={(v) => setViewZoom(v / 100)}
-                    />
-                  </>
-                )}
-
-                {tool === "layers" && (
-                  <p className="text-[11px] text-zinc-500">
-                    Open the Layers tab for opacity, blend modes, and stacking.
-                  </p>
-                )}
-
-                {/* Always-available blend for top layer when blend tool-ish */}
-                {tool === "blend" && (
-                  <label className="block text-[11px] text-zinc-400">
-                    Top layer blend
-                    <select
-                      className="mt-1 w-full rounded border border-zinc-700 bg-zinc-950 px-2 py-2 text-xs"
-                      value={(edit.layers || []).at(-1)?.blendMode || "normal"}
-                      onChange={(e) => {
-                        const mode = e.target.value as BlendMode;
-                        const layers = [...(edit.layers || [])];
-                        if (!layers.length) return;
-                        layers[layers.length - 1] = {
-                          ...layers[layers.length - 1]!,
-                          blendMode: mode,
-                        };
-                        commit("Blend mode", { edit: { ...edit, layers } });
-                      }}
-                    >
-                      {["normal", "multiply", "screen", "overlay", "soft-light"].map((m) => (
-                        <option key={m} value={m}>
-                          {m}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                )}
-              </div>
-            )}
-          </div>
-        </aside>
-      </div>
-
-      {error && (
-        <div className="shrink-0 border-t border-red-900/50 bg-red-950/80 px-4 py-2 text-sm text-red-200">
-          {error}
-        </div>
-      )}
+        }
+      />
     </div>
   );
 }

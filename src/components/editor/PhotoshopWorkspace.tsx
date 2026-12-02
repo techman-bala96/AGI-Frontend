@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { BrandMarkIcon } from "@/components/browse/BrandMark";
+// Studio pages use the same visual chrome language as EditorShell (shared tokens + rail).
 
 export type EditorMode = "photo" | "template";
 
@@ -406,6 +407,9 @@ export function PhotoshopWorkspace({
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         {/* Tool rail — horizontal on mobile */}
         <aside className="flex shrink-0 gap-0.5 overflow-x-auto border-b border-white/10 bg-[#252525] px-1 py-1 md:w-12 md:flex-col md:overflow-x-visible md:border-b-0 md:border-r md:px-0 md:py-2">
+          <span className="mx-auto mb-1 hidden h-7 w-7 overflow-hidden rounded-sm ring-1 ring-white/15 md:block">
+            <BrandMarkIcon size={28} className="h-full w-full" />
+          </span>
           {TOOLS.map((t) => (
             <button
               key={t.id}
@@ -414,7 +418,7 @@ export function PhotoshopWorkspace({
               onClick={() => setTool(t.id)}
               className={`mx-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded text-xs font-bold transition md:mx-1 md:w-auto ${
                 tool === t.id
-                  ? "bg-[var(--browse-ember)] text-black"
+                  ? "bg-[var(--browse-ember)] text-black shadow"
                   : "text-white/70 hover:bg-white/10 hover:text-white"
               }`}
             >
