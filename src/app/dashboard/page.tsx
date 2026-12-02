@@ -83,8 +83,20 @@ export default function DashboardPage() {
       const res = await triggerRender(albumId);
       setActionMessage(`Render queued (job #${res.job_id}). This list will refresh as it runs.`);
       await load();
+      // Poll until album leaves in-progress (READY → completed) or fails
+      for (let i = 0; i < 30; i++) {
+        await new Promise((r) => setTimeout(r, 1500));
+        await load();
+        const still = (await dashboardInProgress()).some(
+          (a) => a.id === albumId && (a.status === "RENDER_RUNNING" || a.status === "AUTO_FILLED")
+        );
+        const done = (await dashboardCompleted()).some((a) => a.id === albumId);
+        const failedAlbum = (await dashboardFailed()).some((a) => a.id === albumId);
+        if (done || failedAlbum || !still) break;
+      }
+      await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to start render");
+      setError(e instanceof Error ? e.message : "Render failed");
     } finally {
       setRenderingId(null);
     }
@@ -158,7 +170,7 @@ export default function DashboardPage() {
                     onClick={() => handleRender(a.id)}
                     className="inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center rounded-lg bg-teal-600 px-3 py-2 text-sm font-medium text-white hover:bg-teal-700 disabled:cursor-not-allowed disabled:opacity-60"
                   >
-                    {renderingId === a.id ? "Starting…" : "Render for print"}
+                    {renderingId === a.id ? "Rendering…" : "Render / Export"}
                   </button>
                   <Link
                     href={`/upload?albumId=${a.id}`}
