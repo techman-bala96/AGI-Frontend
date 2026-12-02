@@ -107,6 +107,8 @@ export type AvailableTemplateFilters = {
   resolution_dpi?: number;
   bit_depth?: number;
   color_mode?: string;
+  /** Album/Gambit page orientation — sent when backend supports it. */
+  orientation?: "LANDSCAPE" | "PORTRAIT";
 };
 
 export type AvailableTemplate = {
@@ -144,6 +146,7 @@ export async function getAvailableTemplates(
   if (filters?.resolution_dpi != null) params.set("resolution_dpi", String(filters.resolution_dpi));
   if (filters?.bit_depth != null) params.set("bit_depth", String(filters.bit_depth));
   if (filters?.color_mode) params.set("color_mode", filters.color_mode);
+  if (filters?.orientation) params.set("orientation", filters.orientation);
   const qs = params.toString();
   const url = `${API_BASE}/albums/${albumId}/available-templates${qs ? `?${qs}` : ""}`;
   const r = await fetch(url, { headers: authHeaders() });

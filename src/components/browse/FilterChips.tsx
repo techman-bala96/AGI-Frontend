@@ -1,6 +1,6 @@
 "use client";
 
-/** Sleek secondary filter chips — size / dpi / bit — not form-heavy. */
+/** Sleek secondary filter chips — orientation / size / dpi / bit — not form-heavy. */
 export function FilterChips({
   label,
   options,
