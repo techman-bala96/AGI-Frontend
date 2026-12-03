@@ -165,6 +165,20 @@ export type CatalogSlot = {
   chapter?: string | null;
   pose_type?: string | null;
   required_objects?: string[];
+  requirement?: string | null;
+  shot_type?: string | null;
+  label?: string | null;
+};
+
+export type LayoutText = {
+  kind: string;
+  x_pct: number;
+  y_pct: number;
+  w_pct: number;
+  h_pct: number;
+  text?: string;
+  sub?: string;
+  align?: string;
 };
 
 export type AvailableTemplate = {
@@ -189,6 +203,7 @@ export type AvailableTemplate = {
   canvas_width?: number | null;
   canvas_height?: number | null;
   slots?: CatalogSlot[];
+  texts?: LayoutText[];
 };
 
 /**

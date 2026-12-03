@@ -7,6 +7,7 @@ import {
   getAlbum,
   getAvailableTemplates,
   getEventTypes,
+  listIdentities,
   listPublishedTemplateSets,
   selectTemplate,
   updateAlbum,
@@ -18,6 +19,7 @@ import { hrefFor } from "@/lib/flow";
 import { lookForApi, lookTitle, sizeLabel, TEMPLATE_SIZES } from "@/lib/templateCatalog";
 import { slotDisplayLabel } from "@/lib/slotRequirements";
 import { AuthThumb } from "@/components/thoranam/FileReport";
+import { BlankSpread, type RegistryPerson } from "@/components/thoranam/BlankSpread";
 
 function normSize(s?: string | null) {
   return (s || "").toLowerCase().replace(/×/g, "x").replace(/\s+/g, "");
@@ -65,6 +67,8 @@ function GambitsInner() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [view, setView] = useState<"library" | "sets">("sets");
+  const [samplePreview, setSamplePreview] = useState(false);
+  const [people, setPeople] = useState<RegistryPerson[]>([]);
 
   async function loadSets(slug: string, family: string, ori: string, sheet: string) {
     if (!slug || !sheet) {
@@ -147,6 +151,11 @@ function GambitsInner() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [albumId]);
 
+  useEffect(() => {
+    if (!albumId) return;
+    void listIdentities(Number(albumId)).then(setPeople).catch(() => setPeople([]));
+  }, [albumId]);
+
   const sizes = useMemo(
     () => Array.from(new Set(catalog.map((t) => normSize(t.sheet_size)).filter(Boolean))),
     [catalog]
@@ -195,8 +204,8 @@ function GambitsInner() {
       step="gambits"
       albumId={albumId}
       kicker="Step 04 · Gambits"
-      headline="Real PSD *spreads*, filtered your way."
-      lede="Orientation first, then page size. Print specs stay locked at 300 dpi and 16-bit RGB. Pick a studio set or any spread from the built-in catalog."
+      headline="Blank spreads, ready for *your* photographs."
+      lede="Each template is an empty layout: numbered windows on the cream page, with the shot type, required or optional, and the people that window is for. Your photographs go in later, after you upload them."
       onNext={next}
       nextDisabled={source === "sets" ? !setPick : !selected}
       meta={source === "sets" ? (pickedSet ? pickedSet.name : "Choose a set") : selected ? templateName(selected, cards.indexOf(selected)) : `${cards.length} spreads`}
@@ -235,11 +244,18 @@ function GambitsInner() {
           </button>
         </div>
         <span className="pill tone-busy">{look === "both" ? "Traditional + Candid" : look === "candid" ? "Candid" : "Traditional"}</span>
+        {source === "library" ? (
+          <label className="gb-demo">
+            <input type="checkbox" checked={samplePreview} onChange={(e) => setSamplePreview(e.target.checked)} />
+            <span>Preview with sample photos</span>
+            <small>Demo only — not part of the template</small>
+          </label>
+        ) : null}
       </div>
       <p className="gb-note" data-testid="fallback-note">
         {source === "sets"
           ? "Studio sets are the PSDs your studio published for this category. The newest is selected, and auto-fill uses it."
-          : `${cards.length} spreads made for this event and look, in ${size ? size.replace("x", "×") : "this size"}. Pick one and auto-fill repeats its layout family across the album.`}
+          : `${cards.length} blank spreads for this event and look, in ${size ? size.replace("x", "×") : "this size"}. Windows show who and what belongs in each. Sample photographs are a demo only, off unless you turn them on.`}
       </p>
       {error ? <div className="note state-error" role="alert" style={{ marginBottom: 16 }}>{error}</div> : null}
 
@@ -279,11 +295,23 @@ function GambitsInner() {
           {cards.map((t, index) => (
             <button key={t.id} type="button" className={`gb-card ${picked === t.id ? "sel" : ""}`} onClick={() => setPicked(t.id)}>
               <div className="gb-pic">
-                {t.preview_image_url ? (
+                {samplePreview && t.preview_image_url ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img className="gb-img" src={t.preview_image_url} alt="" loading={index < 3 ? "eager" : "lazy"} decoding="async" onLoad={(e) => { if (e.currentTarget.naturalWidth < 40) e.currentTarget.style.display = "none"; }} onError={(e) => { e.currentTarget.style.display = "none"; }} />
-                ) : <div className="gb-blank"><i /><span>Preview building</span></div>}
-                <i className="gb-fold" />
+                  <img className="gb-img" src={t.preview_image_url} alt="Demo fill with sample photographs" loading={index < 3 ? "eager" : "lazy"} decoding="async" onLoad={(e) => { if (e.currentTarget.naturalWidth < 40) e.currentTarget.style.display = "none"; }} onError={(e) => { e.currentTarget.style.display = "none"; }} />
+                ) : (t.slots && t.slots.length) || (t.texts && t.texts.length) ? (
+                  <BlankSpread
+                    slots={t.slots?.length ? t.slots : fallbackSlots()}
+                    texts={t.texts}
+                    width={t.canvas_width}
+                    height={t.canvas_height}
+                    orientation={t.orientation || orientation}
+                    people={people}
+                    label={templateName(t, index)}
+                  />
+                ) : (
+                  <div className="gb-blank"><span>Blank layout</span></div>
+                )}
+                {samplePreview ? <span className="gb-demo-tag">Demo fill</span> : null}
                 {picked === t.id ? <span className="look2-sel">Selected</span> : null}
               </div>
               <div className="gb-body">
@@ -295,21 +323,53 @@ function GambitsInner() {
           ))}
         </div>
       )}
-      {selected && source === "library" && (selected.slots || []).length > 0 ? (
-        <div className="card pad" style={{ marginTop: 18 }}>
-          <h2 className="h2" style={{ fontSize: 26 }}>What the windows ask for</h2>
-          <div className="chips" style={{ marginTop: 10 }}>
-            {(selected.slots || []).map((s) => (
-              <span key={`${s.sheet_index}-${s.slot_id}`} className="chip">
-                {slotDisplayLabel(s.slot_id, s.instruction_text)}
-                {s.must_include_roles?.length ? ` · ${s.must_include_roles.join(", ")}` : ""}
-              </span>
-            ))}
+      {selected && source === "library" ? (
+        <div className="card pad gb-detail" style={{ marginTop: 18 }}>
+          <h2 className="h2" style={{ fontSize: 26 }}>{samplePreview ? "Demo fill — not the template" : "The blank template"}</h2>
+          <p className="gb-note" style={{ margin: "6px 0 14px" }}>
+            {samplePreview
+              ? "Sample photographs are only a preview of how a finished spread can look. They are not part of this template and will not be printed."
+              : "Empty windows on the cream page. Auto-fill places your uploaded photographs here later, in the review editor."}
+          </p>
+          <div className="gb-detail-art">
+            {samplePreview && selected.preview_image_url ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img className="gb-detail-img" src={selected.preview_image_url} alt="Demo fill with sample photographs" />
+            ) : (
+              <BlankSpread
+                slots={selected.slots?.length ? selected.slots : fallbackSlots()}
+                texts={selected.texts}
+                width={selected.canvas_width}
+                height={selected.canvas_height}
+                orientation={selected.orientation || orientation}
+                people={people}
+                detail
+                label={templateName(selected, cards.indexOf(selected))}
+              />
+            )}
           </div>
+          {(selected.slots || []).length > 0 ? (
+            <div className="chips" style={{ marginTop: 14 }}>
+              {(selected.slots || []).map((s, i) => (
+                <span key={`${s.sheet_index}-${s.slot_id}-${i}`} className="chip">
+                  {String(i + 1).padStart(2, "0")} · {s.label || slotDisplayLabel(s.slot_id, s.instruction_text)}
+                  {s.requirement ? ` · ${s.requirement}` : ""}
+                  {s.must_include_roles?.length ? ` · ${s.must_include_roles.join(", ")}` : ""}
+                </span>
+              ))}
+            </div>
+          ) : null}
         </div>
       ) : null}
     </FlowShell>
   );
+}
+
+function fallbackSlots(): import("@/lib/api").CatalogSlot[] {
+  return [
+    { slot_id: "window-1", x_pct: 4, y_pct: 8, width_pct: 42, height_pct: 80, z_index: 0, shot_type: "photo", requirement: "optional", label: "Photo window" },
+    { slot_id: "window-2", x_pct: 54, y_pct: 8, width_pct: 42, height_pct: 80, z_index: 1, shot_type: "photo", requirement: "optional", label: "Photo window" },
+  ];
 }
 
 function templateName(t: AvailableTemplate, index: number) {
