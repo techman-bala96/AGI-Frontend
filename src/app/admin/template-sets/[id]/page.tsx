@@ -77,6 +77,7 @@ export default function TemplateSetDetailPage() {
             {set.published_at ? <span className="chip mono">published {set.published_at.slice(0, 10)}</span> : null}
           </div>
           <div className="admin-actions">
+            <a className="btn warm" href={`/admin/template-sets/${set.id}/rules`} data-testid="slot-rules">Slot rules</a>
             <button
               className="btn warm"
               type="button"

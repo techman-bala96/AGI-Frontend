@@ -817,6 +817,128 @@ export async function deleteTemplateSet(setId: number): Promise<{ deleted: numbe
   return r.json();
 }
 
+export type SlotRuleValues = {
+  roles: string[];
+  exclude: string[];
+  requirement: string | null;
+  subject_tags: string[];
+  compound_op: string;
+  shot_type: string | null;
+  pose_type: string | null;
+  min_faces: number | null;
+  max_faces: number | null;
+  crosses_fold: boolean;
+  treatment: string[];
+};
+
+export type SlotRuleView = {
+  slot_name: string;
+  highlight: { x_pct: number; y_pct: number; w_pct: number; h_pct: number };
+  read_from: string;
+  effective: SlotRuleValues;
+  field_sources: Record<string, string>;
+};
+
+export type SlotRuleFile = {
+  file_id: number;
+  filename: string;
+  status: string;
+  thumbnail_url: string | null;
+  canvas?: { width: number | null; height: number | null; dpi: number | null };
+  slots: SlotRuleView[];
+};
+
+export type SlotRulesDocument = {
+  set_id: number;
+  name: string;
+  version: number;
+  status: string;
+  event: string;
+  vocabulary: {
+    roles: Array<{ key: string; label: string }>;
+    subject_tags: string[];
+    requirements: string[];
+    compound_ops: string[];
+    shot_types: string[];
+    pose_types: string[];
+    treatments: string[];
+  };
+  extra_subject_tags: string[];
+  files: SlotRuleFile[];
+  problems: string[];
+  unknown_slots?: string[];
+  rejected_tags?: string[];
+};
+
+export async function getSlotRules(setId: number): Promise<SlotRulesDocument> {
+  const r = await fetch(`${API_BASE}/admin/template-sets/${setId}/slot-rules`, { headers: authHeaders() });
+  if (!r.ok) await readError(r);
+  return r.json();
+}
+
+export async function saveSlotRules(
+  setId: number,
+  body: { extra_subject_tags: string[]; slots: Array<Record<string, unknown>> }
+): Promise<SlotRulesDocument> {
+  const r = await fetch(`${API_BASE}/admin/template-sets/${setId}/slot-rules`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...authHeaders() },
+    body: JSON.stringify(body),
+  });
+  if (!r.ok) await readError(r);
+  return r.json();
+}
+
+export async function downloadSlotRules(setId: number, kind: "json" | "csv"): Promise<void> {
+  const r = await fetch(`${API_BASE}/admin/template-sets/${setId}/slot-rules.${kind}`, { headers: authHeaders() });
+  if (!r.ok) await readError(r);
+  const blob = await r.blob();
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `set-${setId}-slot-rules.${kind}`;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+export async function renderPreview(image: Blob, ops: unknown[], treatment?: string): Promise<{ url: string; problems: string[] }> {
+  const body = new FormData();
+  body.set("image", image, "proxy.jpg");
+  body.set("ops", JSON.stringify(ops));
+  if (treatment) body.set("treatment", treatment);
+  const r = await fetch(`${API_BASE}/render/?target=preview`, { method: "POST", body });
+  if (!r.ok) await readError(r);
+  let problems: string[] = [];
+  try {
+    problems = JSON.parse(r.headers.get("X-Render-Problems") || "[]");
+  } catch {
+    problems = [];
+  }
+  return { url: URL.createObjectURL(await r.blob()), problems };
+}
+
+export async function saveAlbumEdits(albumId: number, ops: unknown[]) {
+  const r = await fetch(`${API_BASE}/albums/${albumId}/edits`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...authHeaders() },
+    body: JSON.stringify({ ops }),
+  });
+  if (!r.ok) await readError(r);
+  return r.json();
+}
+
+export async function importSlotRules(setId: number, file: File): Promise<SlotRulesDocument> {
+  const body = new FormData();
+  body.set("file", file);
+  const r = await fetch(`${API_BASE}/admin/template-sets/${setId}/slot-rules/import`, {
+    method: "POST",
+    headers: authHeaders(),
+    body,
+  });
+  if (!r.ok) await readError(r);
+  return r.json();
+}
+
 export async function listPublishedTemplateSets(filters: {
   event: string;
   look: string;

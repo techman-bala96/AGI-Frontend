@@ -7,6 +7,7 @@ import { getAlbum, getPublishedTemplateSet, listAlbumImages, listAlbumSheets, up
 import { AuthThumb } from "@/components/thoranam/FileReport";
 import { hrefFor } from "@/lib/flow";
 import { slotDisplayLabel } from "@/lib/slotRequirements";
+import { ReviewStudio } from "@/components/review/ReviewStudio";
 
 function maskClip(mask?: { points?: number[][]; parts?: { op?: string; points: number[][] }[] } | null) {
   const parts = mask?.parts || [];
@@ -130,107 +131,28 @@ function TemplateInner() {
       meta={sheet ? `Sheet ${sheetIx + 1} / ${sheets.length}` : "No spread"}
     >
       {error ? <div className="note" style={{ marginBottom: 12 }}>{error}</div> : null}
-      {!sheet && !(qualityGate && qualityGate.passed === false) ? <div className="note">Select a catalog template before editing spreads.</div> : (
-        <div className="editor" style={{ gridTemplateRows: "auto minmax(320px, 1fr) auto", minHeight: 560 }}>
-          <div className="optbar">
-            <button type="button" className="fld" onClick={() => setSheetIx((n) => Math.max(0, n - 1))}>Prev sheet</button>
-            <span className="fld">Sheet {sheetIx + 1} / {sheets.length}</span>
-            <button type="button" className="fld" onClick={() => setSheetIx((n) => Math.min(sheets.length - 1, n + 1))}>Next sheet</button>
-            <button type="button" className="fld" onClick={() => void place()}>Place or swap photo</button>
-            <label className="fld">Move X <input aria-label="Move X" type="range" min={-40} max={40} value={crop.x} onChange={(e) => nudge({ x: Number(e.target.value) })} /></label>
-            <label className="fld">Move Y <input aria-label="Move Y" type="range" min={-40} max={40} value={crop.y} onChange={(e) => nudge({ y: Number(e.target.value) })} /></label>
-            <label className="fld">Scale <input aria-label="Scale" type="range" min={80} max={180} value={crop.scale} onChange={(e) => nudge({ scale: Number(e.target.value) })} /></label>
+      {qualityGate && qualityGate.passed === false ? (
+        <div className="note" data-testid="quality-gate" style={{ marginBottom: 12 }}>
+          <div>
+            <b>Album {albumStatus || "FAILED"}</b>
+            <div>The fill did not pass. The spread stays editable and the cause is listed here.</div>
+            <ul className="problems">
+              {(qualityGate.problems || []).map((problem) => <li key={problem}>{problem}</li>)}
+            </ul>
           </div>
-          <div className="tools">
-            <button type="button" className="on" aria-label="Frames">F</button>
-          </div>
-          <div className="canvas">
-            {!sheet ? (
-              <div className="tspread" data-testid="editor-layout" style={{ background: "#F3EEE6" }}>
-                {(templateSet?.files || []).filter((file) => file.thumbnail_url).slice(0, 1).map((file) => (
-                  <AuthThumb key={file.id ?? file.filename} url={file.thumbnail_url} alt={file.filename} className="cover" />
-                ))}
-              </div>
-            ) : (
-            <div className="tspread" data-testid="editor-layout" style={{ background: "#F3EEE6" }}>
-              {sheet.slots.map((slot) => {
-                const flagged = (qualityGate?.problems || []).some((problem) => problem.includes(slot.slot_id_in_layout));
-                return (
-                <button
-                  key={slot.id}
-                  type="button"
-                  className={`hole ${slot.id === slotId ? "act" : ""} ${flagged ? "flagged" : ""}`}
-                  style={{
-                    left: `${slot.x_pct || 0}%`,
-                    top: `${slot.y_pct || 0}%`,
-                    width: `${slot.width_pct || 8}%`,
-                    height: `${slot.height_pct || 8}%`,
-                    background: "#1a1613",
-                    clipPath: (() => {
-                      const clip = maskClip((slot.instructions?.mask || null) as { points?: number[][]; parts?: { op?: string; points: number[][] }[] } | null);
-                      if (!clip) return undefined;
-                      if (clip.kind === "polygon") return clip.value;
-                      return `path(${clip.evenodd ? "evenodd, " : ""}"${clip.d}")`;
-                    })(),
-                  }}
-                  onClick={() => { setSlotId(slot.id); if (photoId) void place(slot.id); }}
-                >
-                  {slot.preview_url ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={slot.preview_url} alt="" style={{ position: "absolute", ...frameStyle(slot.crop_data, slot.id === slotId ? crop : null) }} />
-                  ) : null}
-                  {slot.preview_url ? null : (
-                    <span className="hb">{slotDisplayLabel(slot.slot_id_in_layout, String(slot.instructions?.text || ""))}</span>
-                  )}
-                </button>
-                );
-              })}
-              <div className="fold" aria-hidden="true" />
-            </div>
-            )}
-          </div>
-          <div className="panels">
-            {qualityGate && qualityGate.passed === false ? (
-              <div className="panel gate" data-testid="quality-gate">
-                <h5>Quality gate</h5>
-                <p>This album is {albumStatus || "FAILED"}. The fill did not pass, so the cause is listed here and the spread stays on screen.</p>
-                <ul className="problems">
-                  {(qualityGate.problems || ["The quality gate failed, and it did not say why."]).map((problem) => <li key={problem}>{problem}</li>)}
-                </ul>
-              </div>
-            ) : null}
-            <div className="panel">
-              <h5 style={{ letterSpacing: "0.02em", textTransform: "none", fontFamily: "inherit", fontSize: 14, color: "var(--paper)" }}>This hole</h5>
-              <p className="muted" style={{ fontSize: 12.5 }}>
-                {(() => {
-                  const slot = sheet?.slots.find((s) => s.id === slotId);
-                  const ins = slot?.instructions || {};
-                  const roles = (ins.must_include_roles as string[]) || [];
-                  const fill = (ins.fill || {}) as { warning?: string; match?: string };
-                  const text = String(ins.text || "").trim();
-                  const who = roles.map(roleName).join(" and ");
-                  const brief = text || (who ? `This hole is for ${who}.` : "No role brief on this hole.");
-                  return (
-                    <>
-                      {brief}
-                      {fill.warning ? <span className="note" style={{ display: "block", marginTop: 8 }}>{fill.warning}</span> : null}
-                    </>
-                  );
-                })()}
-              </p>
-            </div>
-          </div>
-          <div className="film">
-            {images.map((img) => (
-              <button key={img.id} type="button" className={`f ${photoId === img.id ? "on" : ""}`} onClick={() => setPhotoId(img.id)}>
-                {img.preview_url ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={img.preview_url} alt="" />
-                ) : null}
-                <span>{img.filename || img.id}</span>
-              </button>
-            ))}
-          </div>
+        </div>
+      ) : null}
+      {!sheet && !(qualityGate && qualityGate.passed === false) ? <div className="note">Select a catalog template before editing spreads.</div> : sheet ? (
+        <ReviewStudio
+          albumId={albumId ? Number(albumId) : undefined}
+          slots={sheet.slots}
+          onSave={(slotId, body) => { void updateSlotAssignment(slotId, body); }}
+        />
+      ) : (
+        <div className="tspread" data-testid="editor-layout" style={{ background: "#F3EEE6" }}>
+          {(templateSet?.files || []).filter((file) => file.thumbnail_url).slice(0, 1).map((file) => (
+            <AuthThumb key={file.id ?? file.filename} url={file.thumbnail_url} alt={file.filename} className="cover" />
+          ))}
         </div>
       )}
     </FlowShell>
