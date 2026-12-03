@@ -7,10 +7,17 @@ import { listAlbumImages, listAlbumSheets, updateSlotAssignment, type AlbumSheet
 import { hrefFor } from "@/lib/flow";
 import { slotDisplayLabel } from "@/lib/slotRequirements";
 
-function maskClip(mask?: { points?: number[][] } | null) {
+function maskClip(mask?: { points?: number[][]; parts?: { op?: string; points: number[][] }[] } | null) {
+  const parts = mask?.parts || [];
+  if (parts.length) {
+    const d = parts
+      .map((part) => `${part.points.map(([x, y], i) => `${i ? "L" : "M"}${x} ${y}`).join(" ")} Z`)
+      .join(" ");
+    return { kind: "path" as const, d, evenodd: parts.some((part) => part.op === "subtract") };
+  }
   const points = mask?.points || [];
   if (points.length < 3) return undefined;
-  return `polygon(${points.map(([x, y]) => `${x * 100}% ${y * 100}%`).join(",")})`;
+  return { kind: "polygon" as const, value: `polygon(${points.map(([x, y]) => `${x * 100}% ${y * 100}%`).join(",")})` };
 }
 
 function frameStyle(
@@ -135,7 +142,12 @@ function TemplateInner() {
                     width: `${slot.width_pct || 8}%`,
                     height: `${slot.height_pct || 8}%`,
                     background: "#1a1613",
-                    clipPath: maskClip((slot.instructions?.mask || null) as { points?: number[][] } | null),
+                    clipPath: (() => {
+                      const clip = maskClip((slot.instructions?.mask || null) as { points?: number[][]; parts?: { op?: string; points: number[][] }[] } | null);
+                      if (!clip) return undefined;
+                      if (clip.kind === "polygon") return clip.value;
+                      return `path(${clip.evenodd ? "evenodd, " : ""}"${clip.d}")`;
+                    })(),
                   }}
                   onClick={() => { setSlotId(slot.id); if (photoId) void place(slot.id); }}
                 >
@@ -148,6 +160,7 @@ function TemplateInner() {
                   )}
                 </button>
               ))}
+              <div className="fold" aria-hidden="true" />
             </div>
           </div>
           <div className="panels">
