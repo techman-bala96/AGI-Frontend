@@ -315,7 +315,7 @@ function GambitsInner() {
 function templateName(t: AvailableTemplate, index: number) {
   const tag = (t.style_tags || [])[0] || "";
   const name = tag.split("·").pop()?.trim();
-  if (name) return name.replace(/\b\w/, (c) => c.toUpperCase());
+  if (name) return name.replace(/spread \d+$/i, `spread ${String(index + 1).padStart(2, "0")}`).replace(/\b\w/, (c) => c.toUpperCase());
   if (t.style_type && !/^atu:|^[0-9a-f-]{20,}$/i.test(t.style_type)) return t.style_type;
   return `Catalog spread ${String(index + 1).padStart(2, "0")}`;
 }
