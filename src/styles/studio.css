@@ -379,3 +379,34 @@
 @media (max-width:980px){.up2{grid-template-columns:1fr}.up2-side{position:static;order:-1}}
 @media (max-width:560px){.up2-grid{grid-template-columns:1fr 1fr;gap:10px}}
 .up2-item figcaption .mono{flex:none;white-space:nowrap}
+
+/* ---------- album health / status ---------- */
+.health{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:0;border:1px solid var(--hair2);border-radius:18px;overflow:hidden;background:var(--ws2)}
+.health.tone-warn{border-color:rgba(246,185,59,.32)}
+.health.tone-bad{border-color:rgba(226,70,47,.45)}
+.health.tone-ok{border-color:rgba(93,187,142,.38)}
+.health-head{padding:24px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.health.tone-bad .health-head{background:linear-gradient(160deg,rgba(226,70,47,.09),transparent 60%)}
+.health.tone-warn .health-head{background:linear-gradient(160deg,rgba(246,185,59,.07),transparent 60%)}
+.health-head h2{margin:2px 0 0;font-family:var(--serif);font-weight:400;font-size:clamp(28px,2.6vw,38px);line-height:1.05}
+.health-head p{margin:0;color:var(--muted);font-size:13.5px;line-height:1.55;max-width:560px}
+.health-problems{margin:0;padding:0 0 0 16px;color:#E8C9A0;font-size:12.5px;line-height:1.5}
+.health-cta{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
+.health-list{border-left:1px solid var(--hair);padding:18px 18px 12px;min-width:0;max-height:380px;overflow:auto}
+.health-list ol{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column}
+.health-list li + li{border-top:1px solid var(--hair)}
+.health-list a{display:grid;grid-template-columns:86px minmax(0,1fr) 16px;gap:12px;align-items:start;padding:10px 4px;border-radius:8px;transition:background .18s var(--ease)}
+.health-list a:hover{background:rgba(243,238,230,.04)}
+.health-list b{font-family:var(--mono);font-size:11px;font-weight:500;letter-spacing:.1em;text-transform:uppercase;color:var(--turmeric);padding-top:2px}
+.health-slots{display:flex;flex-direction:column;gap:3px;font-size:13px;min-width:0}
+.health-slots em{font-style:normal;color:var(--muted)}
+.health-list i{font-style:normal;color:var(--muted)}
+.pre{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px;margin-top:12px}
+.pre-row{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--hair);border-radius:10px;font-size:13px;line-height:1.4}
+.pre-row i{flex:none;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:11px;font-weight:700}
+.pre-row.ok i{background:rgba(93,187,142,.18);color:var(--leaf)}
+.pre-row.no i{background:rgba(246,185,59,.18);color:var(--turmeric)}
+.pre-row.opt i{background:rgba(243,238,230,.08);color:var(--muted)}
+.pre-row.opt{color:var(--muted)}
+@media (max-width:900px){.health{grid-template-columns:1fr}.health-list{border-left:0;border-top:1px solid var(--hair);max-height:none}}
+@media (max-width:560px){.health-head{padding:18px}.health-cta .btn{width:100%;justify-content:center}.health-list a{grid-template-columns:minmax(0,1fr) 12px}.health-list a b{grid-column:1 / -1}}

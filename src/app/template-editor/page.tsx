@@ -10,10 +10,11 @@ import { ReviewStudio, type TrayPhoto } from "@/components/review/ReviewStudio";
 
 function TemplateInner() {
   const router = useRouter();
-  const albumId = useSearchParams().get("albumId");
+  const search = useSearchParams();
+  const albumId = search.get("albumId");
   const [sheets, setSheets] = useState<AlbumSheet[]>([]);
   const [images, setImages] = useState<TrayPhoto[]>([]);
-  const [sheetIx, setSheetIx] = useState(0);
+  const [sheetIx, setSheetIx] = useState(() => Math.max(0, Number(search.get("sheet")) || 0));
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [qualityGate, setQualityGate] = useState<{ passed?: boolean; problems?: string[] } | null>(null);
@@ -26,6 +27,7 @@ function TemplateInner() {
     const s = await listAlbumSheets(Number(albumId));
     const imgs = await listAlbumImages(Number(albumId)).catch(() => []);
     setSheets(s);
+    setSheetIx((ix) => Math.min(ix, Math.max(0, s.length - 1)));
     setImages(imgs as TrayPhoto[]);
   }
   useEffect(() => {
