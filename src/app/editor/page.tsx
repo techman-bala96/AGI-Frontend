@@ -31,6 +31,7 @@ function EditorInner() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(Boolean(albumId));
   const [saved, setSaved] = useState(false);
+  const [notice, setNotice] = useState("");
 
   useEffect(() => {
     if (!albumId) return;
@@ -76,11 +77,22 @@ function EditorInner() {
 
   async function save() {
     if (!albumId || !imageId) return;
+    const edit = { ...tone, crop, strokes };
     try {
-      await saveImageEdit(Number(albumId), imageId, { ...tone, crop, strokes });
+      await saveImageEdit(Number(albumId), imageId, edit);
       setSaved(true);
     } catch {
-      setError("The edits could not be saved. Check the connection and try again.");
+      // The server keeps no photo-level edits yet, so the look is kept on this device for the album.
+      try {
+        const key = `agi_photo_edits_${albumId}`;
+        const all = JSON.parse(localStorage.getItem(key) || "{}");
+        all[imageId] = edit;
+        localStorage.setItem(key, JSON.stringify(all));
+        setSaved(true);
+        setNotice("Saved on this device. The server does not store photo-level edits yet.");
+      } catch {
+        setError("The edits could not be saved. Check the connection and try again.");
+      }
     }
   }
 
@@ -99,6 +111,7 @@ function EditorInner() {
       onNext={async () => { await save(); if (albumId) router.push(hrefFor("template", albumId)); }}
       meta={current?.filename || "No photo"}
     >
+      {notice ? <div className="note" style={{ marginBottom: 12 }}>{notice}</div> : null}
       {error ? <div className="note state-error" role="alert" style={{ marginBottom: 12 }}>{error}</div> : null}
       {loading ? <div className="state loading-state rs-skeleton" aria-busy="true"><span>Opening the darkroom</span></div> : !images.length ? (
         <div className="state empty-state"><b>No photos to edit yet</b><span>Add the shoot on the Album photos step. Duplicates and set-aside frames are not listed here.</span></div>
