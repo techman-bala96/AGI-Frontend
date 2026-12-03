@@ -45,7 +45,11 @@ function FacesInner() {
         const ev = events.find((e) => e.id === album.event_type_id);
         if (ev?.slug) {
           const pack = await getRolePack(ev.slug);
-          setRoles((pack?.roles || []).map((r) => ({ key: r.key, label: r.label })));
+          setRoles(
+            (pack?.roles || [])
+              .filter((r) => !["photographer", "second_shooter"].includes(r.key))
+              .map((r) => ({ key: r.key, label: r.label }))
+          );
         }
       } catch {
         setRoles([]);
@@ -61,7 +65,8 @@ function FacesInner() {
     setPreview(URL.createObjectURL(file));
     try {
       const found = await detectFaces(Number(albumId), file);
-      setFaces(found.faces.map((b) => ({ ...b, name: "", role: roles[0]?.key || "" })));
+      const preferred = roles.find((r) => r.key === "bride") || roles.find((r) => r.key === "groom") || roles[0];
+      setFaces(found.faces.map((b) => ({ ...b, name: "", role: preferred?.key || "" })));
       if (!found.faces.length) setError("No face was detected. Try another photo, or register with a custom name from a tighter crop.");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Detection failed");
@@ -81,7 +86,7 @@ function FacesInner() {
     setError("");
     try {
       const role = roles.find((r) => r.key === face.role);
-      const created = await createIdentity(Number(albumId), role ? `${label} · ${role.label}` : label);
+      const created = await createIdentity(Number(albumId), label, role?.key);
       const img = new Image();
       img.src = preview;
       await img.decode();

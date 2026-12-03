@@ -7,7 +7,15 @@ import { listAlbumImages, registerUploadedImage, triggerAutoFill } from "@/lib/a
 import { hrefFor } from "@/lib/flow";
 import { uploadChunked } from "@/lib/upload";
 
-type Img = { id: number; status: string; preview_url?: string; filename?: string };
+type Img = {
+  id: number;
+  status: string;
+  preview_url?: string;
+  filename?: string;
+  quality_score?: number;
+  cull_status?: string | null;
+  technical_metadata?: { reasons?: string[]; duplicate_of?: number | null; face_count?: number; low_res?: boolean } | null;
+};
 
 function UploadInner() {
   const router = useRouter();
@@ -80,7 +88,13 @@ function UploadInner() {
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={img.preview_url} alt={img.filename || ""} />
                 ) : <div style={{ background: "#2a2622", height: "100%" }} />}
-                <div className="st"><span>{img.status === "UPLOADED" || img.status === "READY" ? "Stored" : (img.status || "Stored").replace(/_/g, " ").toLowerCase()}</span><span style={{ color: "var(--leaf)" }}>✓</span></div>
+                <div className="st">
+                  <span>{img.cull_status === "culled" ? "Duplicate" : img.cull_status === "rejected" ? "Rejected" : "Kept"}</span>
+                  <span className="mono">{Math.round((img.quality_score || 0) * 100)}</span>
+                </div>
+                {(img.technical_metadata?.reasons || []).slice(0, 2).map((reason) => (
+                  <div key={reason} className="st" style={{ fontSize: 10 }}>{reason}</div>
+                ))}
               </div>
             ))}
           </div>

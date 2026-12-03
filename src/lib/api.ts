@@ -234,7 +234,7 @@ export async function setBackgroundConfig(
 }
 
 // ----- Identities (Page 5) -----
-export async function createIdentity(albumId: number, label: string): Promise<{
+export async function createIdentity(albumId: number, label: string, roleKey?: string): Promise<{
   id: number;
   album_id: number;
   label: string;
@@ -244,7 +244,7 @@ export async function createIdentity(albumId: number, label: string): Promise<{
   const r = await fetch(`${API_BASE}/albums/${albumId}/identities`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...authHeaders() },
-    body: JSON.stringify({ label }),
+    body: JSON.stringify({ label, role_key: roleKey }),
   });
   if (!r.ok) throw new Error(await r.text());
   return r.json();
@@ -370,7 +370,15 @@ export async function registerUploadedImage(
 }
 
 export async function listAlbumImages(albumId: number): Promise<
-  Array<{ id: number; status: string; preview_url?: string; filename?: string }>
+  Array<{
+    id: number;
+    status: string;
+    preview_url?: string;
+    filename?: string;
+    quality_score?: number;
+    cull_status?: string | null;
+    technical_metadata?: { reasons?: string[]; duplicate_of?: number | null; face_count?: number; low_res?: boolean } | null;
+  }>
 > {
   const r = await fetch(`${API_BASE}/images/${albumId}/images`, { headers: authHeaders() });
   if (!r.ok) throw new Error(await r.text());

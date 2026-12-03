@@ -7,6 +7,26 @@ import { listAlbumImages, listAlbumSheets, updateSlotAssignment, type AlbumSheet
 import { hrefFor } from "@/lib/flow";
 import { slotDisplayLabel } from "@/lib/slotRequirements";
 
+function frameStyle(
+  saved?: { x?: number; y?: number; width?: number; height?: number } | null,
+  nudge?: { x: number; y: number; scale: number } | null
+) {
+  const w = saved?.width;
+  const h = saved?.height;
+  if (!w || !h) return { objectFit: "contain" as const, width: "100%", height: "100%" };
+  const scale = (nudge?.scale || 100) / 100;
+  const x = saved?.x || 0;
+  const y = saved?.y || 0;
+  return {
+    width: `${(100 / w) * 100 / scale}%`,
+    height: `${(100 / h) * 100 / scale}%`,
+    maxWidth: "none",
+    marginLeft: `${-((x - (nudge?.x || 0)) / w) * 100}%`,
+    marginTop: `${-((y - (nudge?.y || 0)) / h) * 100}%`,
+    objectFit: "fill" as const,
+  };
+}
+
 function TemplateInner() {
   const router = useRouter();
   const albumId = useSearchParams().get("albumId");
@@ -95,7 +115,7 @@ function TemplateInner() {
                 >
                   {slot.preview_url ? (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={slot.preview_url} alt="" style={slot.id === slotId ? { transform: `translate(${crop.x}%, ${crop.y}%) scale(${crop.scale / 100})` } : undefined} />
+                    <img src={slot.preview_url} alt="" style={frameStyle(slot.crop_data, slot.id === slotId ? crop : null)} />
                   ) : null}
                   <span className="hb">{slotDisplayLabel(slot.slot_id_in_layout, String(slot.instructions?.text || ""))}</span>
                 </button>
@@ -104,13 +124,20 @@ function TemplateInner() {
           </div>
           <div className="panels">
             <div className="panel">
-              <h5>Slot</h5>
+              <h5 style={{ letterSpacing: "0.02em", textTransform: "none", fontFamily: "inherit", fontSize: 14, color: "var(--paper)" }}>This hole</h5>
               <p className="muted" style={{ fontSize: 12.5 }}>
                 {(() => {
                   const slot = sheet.slots.find((s) => s.id === slotId);
                   const ins = slot?.instructions || {};
                   const roles = (ins.must_include_roles as string[]) || [];
-                  return roles.length ? `Catalog asks for ${roles.join(", ")}` : "No role brief on this hole.";
+                  const fill = (ins.fill || {}) as { warning?: string; match?: string };
+                  const brief = roles.length ? `Catalog asks for ${roles.join(", ")}` : "No role brief on this hole.";
+                  return (
+                    <>
+                      {brief}
+                      {fill.warning ? <span className="note" style={{ display: "block", marginTop: 8 }}>{fill.warning}</span> : null}
+                    </>
+                  );
                 })()}
               </p>
             </div>

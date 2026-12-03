@@ -456,6 +456,10 @@ h2.h2{font-family:var(--serif);font-weight:400;font-size:clamp(26px,2.6vw,36px);
   .upgrid{grid-template-columns:repeat(3,1fr);gap:6px}
   .editor{grid-template-columns:1fr;min-height:0}
   .optbar{flex-wrap:wrap;overflow:visible;height:auto}
+  .optbar .fld{flex:1 1 140px;white-space:normal;height:auto;min-height:36px;justify-content:center;text-align:center}
+  .editor{min-height:0!important}
+  .film .f{height:auto;flex-basis:108px}
+  .film .f span{position:static;display:block;margin-top:4px;white-space:normal}
   .hole .hb{font-size:9px;line-height:1.1;max-width:100%;overflow:hidden}
   .editor .tools{flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line);scrollbar-width:none}
   .editor .tools::-webkit-scrollbar{display:none}
