@@ -1,26 +1,24 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { mediaUrl, renderPreview, saveAlbumEdits } from "@/lib/api";
+import { me, mediaUrl, renderPreview, saveAlbumEdits } from "@/lib/api";
 import {
   History,
   addHeal,
-  alignFrames,
   applyNotes,
   cssFilter,
   defaultBackground,
   defaultFrame,
   defaultPhoto,
-  distributeFrames,
   exportAdjustments,
   photoOps,
-  snap,
   type FrameEdit,
   type PhotoEdit,
   type ReviewDoc,
   type TextLayer,
 } from "@/lib/review/editModel";
 import { CROWN_MIN, briefOf, crownClearance, roleName, slotChapter, slotState, slotTitle, whyNotPlaced } from "@/lib/review/slotInfo";
+import { SHOT_CHOICES, canEditSlotBrief, shotLabel, type SlotBriefEdit } from "@/lib/slotBrief";
 
 type SlotIn = {
   id: number;
@@ -53,7 +51,6 @@ const TOOLS = [
   ["tone", "Light", "L"],
   ["color", "Colour", "C"],
   ["fix", "Retouch", "J"],
-  ["frame", "Window", "F"],
   ["ground", "Paper", "G"],
 ] as const;
 type ToolId = (typeof TOOLS)[number][0];
@@ -71,7 +68,6 @@ const TOOL_LABEL: Record<ToolId, string> = {
   tone: "Light",
   color: "Colour",
   fix: "Retouch",
-  frame: "Window",
   ground: "Paper",
 };
 
@@ -113,7 +109,6 @@ function docFromSlots(slots: SlotIn[]): ReviewDoc {
       w: slot.width_pct || 20,
       h: slot.height_pct || 20,
       z: slot.z_index || 0,
-      ...(saved.frame || {}),
     });
     const brief = briefOf(slot.instructions);
     notes[id] = saved.notes || String(brief.edit_notes || "");
@@ -140,6 +135,24 @@ function Icon({ name }: { name: string }) {
     warn: <g {...p}><path d="M12 3l10 18H2z" /><path d="M12 10v5M12 18v.5" /></g>,
   };
   return <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">{paths[name]}</svg>;
+}
+
+
+function briefToEdit(slot?: SlotIn | null): SlotBriefEdit {
+  const brief = briefOf(slot?.instructions);
+  const saved = ((slot?.edit_params as Record<string, unknown> | null)?.slot_brief || {}) as Partial<SlotBriefEdit>;
+  return {
+    shot_type: saved.shot_type || brief.shot_type || brief.scene_type || "photo",
+    requirement: (saved.requirement || brief.requirement || "optional").toLowerCase() === "required" ? "required" : "optional",
+    must_include_roles: saved.must_include_roles || brief.must_include_roles || [],
+    notes: saved.notes || "",
+  };
+}
+
+function briefsFromSlots(slots: SlotIn[]): Record<string, SlotBriefEdit> {
+  const out: Record<string, SlotBriefEdit> = {};
+  for (const slot of slots) out[String(slot.id)] = briefToEdit(slot);
+  return out;
 }
 
 export function ReviewStudio({
@@ -187,6 +200,15 @@ export function ReviewStudio({
   const histogram = useRef<HTMLCanvasElement | null>(null);
   const canvasRef = useRef<HTMLDivElement | null>(null);
   const saveTimer = useRef<number | null>(null);
+  const [role, setRole] = useState("");
+  const [briefs, setBriefs] = useState<Record<string, SlotBriefEdit>>(() => briefsFromSlots(slots));
+  const briefsRef = useRef(briefs);
+  briefsRef.current = briefs;
+  const canEdit = canEditSlotBrief(role);
+
+  useEffect(() => {
+    void me().then((u) => setRole(u.role || "")).catch(() => setRole(""));
+  }, []);
 
   const [sheetH, sheetW] = (sheetSize || "15x28").split("x").map(Number);
   const spreadW = sheetW || 28;
@@ -198,6 +220,7 @@ export function ReviewStudio({
     const start = docFromSlots(slots);
     history.current = new History(start);
     setDoc(start);
+    setBriefs(briefsFromSlots(slots));
     setLabels(["Opened from auto-fill"]);
     setPosition(0);
     if (slots[0]) {
@@ -251,6 +274,7 @@ export function ReviewStudio({
       edit_params: {
         ...adjustments,
         review: { photo, frame, notes: current.notes[id] || "", background: current.background, texts: current.texts },
+        slot_brief: briefsRef.current[id],
       },
       crop_data: { x: photo.x, y: photo.y, width: 100 / (photo.scale || 100), height: 100 / (photo.scale || 100) },
       rotation: photo.rotate,
@@ -265,15 +289,30 @@ export function ReviewStudio({
     persist(next, active);
   }
 
+  function patchBrief(partial: Partial<SlotBriefEdit>) {
+    if (!canEdit || !active) return;
+    const next = { ...(briefs[active] || briefToEdit(activeSlot)), ...partial };
+    const all = { ...briefs, [active]: next };
+    setBriefs(all);
+    briefsRef.current = all;
+    setSaveState("saving");
+    if (saveTimer.current) window.clearTimeout(saveTimer.current);
+    saveTimer.current = window.setTimeout(() => persist(doc, active), 350);
+  }
+
   function patchPhoto(partial: Partial<PhotoEdit>, label?: string) {
     const photo = { ...(doc.photos[active] || defaultPhoto()), ...partial };
     commit({ ...doc, photos: { ...doc.photos, [active]: photo } }, label);
   }
 
   function patchFrame(partial: Partial<FrameEdit>, label = "Window") {
+    // Window place and size belong to the template and cannot be edited here.
+    const { x, y, w, h, z, ...safe } = partial;
+    void x; void y; void w; void h; void z;
+    if (!Object.keys(safe).length) return;
     const frame = doc.frames[active];
     if (!frame || frame.locked) return;
-    commit({ ...doc, frames: { ...doc.frames, [active]: { ...frame, ...partial } } }, label);
+    commit({ ...doc, frames: { ...doc.frames, [active]: { ...frame, ...safe } } }, label);
   }
 
   useEffect(() => {
@@ -291,14 +330,7 @@ export function ReviewStudio({
       if (event.key === "\\") setBefore((value) => !value);
       const hit = TOOLS.find(([, , key]) => key.toLowerCase() === event.key.toLowerCase());
       if (hit && !meta) setTool(hit[0]);
-      if (!doc.frames[active] || doc.frames[active].locked) return;
-      const step = event.shiftKey ? 2 : 0.5;
-      if (event.key === "ArrowLeft") patchFrame({ x: doc.frames[active].x - step }, "Nudge");
-      if (event.key === "ArrowRight") patchFrame({ x: doc.frames[active].x + step }, "Nudge");
-      if (event.key === "ArrowUp") patchFrame({ y: doc.frames[active].y - step }, "Nudge");
-      if (event.key === "ArrowDown") patchFrame({ y: doc.frames[active].y + step }, "Nudge");
-      if (event.key === "[") patchFrame({ z: doc.frames[active].z - 1 }, "Send backward");
-      if (event.key === "]") patchFrame({ z: doc.frames[active].z + 1 }, "Bring forward");
+      // Arrow keys used to nudge window geometry; that is locked to the template.
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -311,6 +343,18 @@ export function ReviewStudio({
   const ops = photoOps(shown, pixelSize[active]);
   const activeSlot = slots.find((slot) => String(slot.id) === active);
   const activeBrief = briefOf(activeSlot?.instructions);
+  const activeEdit = briefs[active] || briefToEdit(activeSlot);
+  const windowNo = (() => {
+    const visual = Object.entries(doc.frames).sort((a, b) => a[1].y - b[1].y || a[1].x - b[1].x);
+    const ix = visual.findIndex(([id]) => id === active);
+    return ix >= 0 ? ix + 1 : 1;
+  })();
+  const windowNos = (() => {
+    const visual = Object.entries(doc.frames).sort((a, b) => a[1].y - b[1].y || a[1].x - b[1].x);
+    const map: Record<string, number> = {};
+    visual.forEach(([id], i) => { map[id] = i + 1; });
+    return map;
+  })();
   const imageById = useMemo(() => new Map(images.map((img) => [img.id, img])), [images]);
   const usedIds = useMemo(() => new Set((sheets || [{ id: 0, slots }]).flatMap((s) => s.slots.map((x) => x.image_id).filter(Boolean) as number[])), [sheets, slots]);
 
@@ -399,34 +443,18 @@ export function ReviewStudio({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, albumId, before, proxyFile, JSON.stringify(ops)]);
 
-  function guidesFor(axis: "x" | "y", size: number) {
-    const lines = axis === "x" ? [0, 50 - size / 2, 100 - size, 50, 50 - size, 33.333 - size / 2, 66.667 - size / 2] : [0, 50 - size / 2, 100 - size];
-    for (const [id, other] of Object.entries(doc.frames)) {
-      if (id === active) continue;
-      if (axis === "x") lines.push(other.x, other.x + other.w, other.x - size, other.x + other.w - size);
-      else lines.push(other.y, other.y + other.h, other.y - size, other.y + other.h - size);
-    }
-    return lines;
-  }
-
   function onSheetPointer(event: React.PointerEvent<HTMLButtonElement>) {
     if (!frame || frame.locked || event.button !== 0) return;
     const bounds = (event.currentTarget.parentElement as HTMLElement).getBoundingClientRect();
     const startX = event.clientX;
     const startY = event.clientY;
-    const origin = { ...frame };
     const photoOrigin = { ...photo };
     let moved = false;
     function move(ev: PointerEvent) {
       const dx = ((ev.clientX - startX) / bounds.width) * 100;
       const dy = ((ev.clientY - startY) / bounds.height) * 100;
       if (Math.abs(dx) + Math.abs(dy) > 0.2) moved = true;
-      if (tool === "frame") {
-        const sx = snapOn ? snap(origin.x + dx, guidesFor("x", origin.w)) : { value: origin.x + dx, guide: null };
-        const sy = snapOn ? snap(origin.y + dy, guidesFor("y", origin.h)) : { value: origin.y + dy, guide: null };
-        setGuide({ x: sx.guide == null ? null : sx.value, y: sy.guide == null ? null : sy.value });
-        setDoc((current) => ({ ...current, frames: { ...current.frames, [active]: { ...origin, x: sx.value, y: sy.value } } }));
-      } else if (tool === "move") {
+      if (tool === "move") {
         setDoc((current) => ({
           ...current,
           photos: { ...current.photos, [active]: { ...photoOrigin, x: photoOrigin.x + dx * 1.2, y: photoOrigin.y + dy * 1.2 } },
@@ -439,12 +467,12 @@ export function ReviewStudio({
       setGuide({ x: null, y: null });
       if (!moved) return;
       setDoc((current) => {
-        record(current, tool === "frame" ? "Move window" : "Reposition photo");
+        record(current, "Reposition photo");
         persist(current, active);
         return current;
       });
     }
-    if (tool === "frame" || tool === "move") {
+    if (tool === "move") {
       window.addEventListener("pointermove", move);
       window.addEventListener("pointerup", up);
     }
@@ -475,32 +503,9 @@ export function ReviewStudio({
     );
   }
 
-  function frameSlider(label: string, key: keyof FrameEdit, min: number, max: number, step = 1) {
-    if (!frame) return null;
-    const value = Number(frame[key]);
-    const pct = ((value - min) / (max - min)) * 100;
-    return (
-      <label className="rs-slider">
-        <span className="rs-slider-head"><span>{label}</span><b>{step < 1 ? value.toFixed(2) : Math.round(value)}</b></span>
-        <input
-          aria-label={label}
-          type="range"
-          min={min}
-          max={max}
-          step={step}
-          value={value}
-          disabled={frame.locked}
-          style={{ ["--a" as string]: "0%", ["--b" as string]: `${pct}%` }}
-          onChange={(e) => patchFrame({ [key]: Number(e.target.value) } as Partial<FrameEdit>, label)}
-        />
-      </label>
-    );
-  }
-
   const film = sheets?.length ? sheets : [{ id: 0, slots }];
   const filledHere = slots.filter((slot) => slot.preview_url).length;
   const state = activeSlot ? slotState(activeSlot) : "empty";
-  const people = activeBrief.must_include_roles || [];
   const ticksX = Array.from({ length: spreadW + 1 }, (_, i) => i);
   const ticksY = Array.from({ length: spreadH + 1 }, (_, i) => i);
   const width = Math.round(fit.w * zoom);
@@ -630,8 +635,7 @@ export function ReviewStudio({
                       />
                     ) : (
                       <span className="rs-hole">
-                        <b>{slot ? slotTitle(slot.slot_id_in_layout, brief) : "Window"}</b>
-                        <small>{st === "review" ? "Needs a photo" : "Empty"}{brief.must_include_roles?.length ? ` · ${brief.must_include_roles.map(roleName).join(", ")}` : ""}</small>
+                        <b>{String(windowNos[id] || 0).padStart(2, "0")}</b>
                       </span>
                     )}
                     {look.vignette > 0 ? <i className="review-vignette" style={{ opacity: look.vignette }} /> : null}
@@ -676,12 +680,39 @@ export function ReviewStudio({
               <span className={`rs-state ${state}`}>{state === "placed" ? "Placed" : state === "review" ? "Needs review" : "Empty"}</span>
             </div>
             <h3>{slotTitle(activeSlot.slot_id_in_layout, activeBrief)}</h3>
-            <div className="rs-people">
-              {people.length ? people.map((role) => <span key={role} className="rs-pill req">{roleName(role)} · Required</span>) : <span className="rs-pill">Anyone from the event</span>}
-              {(activeBrief.optional_roles || []).map((role) => <span key={role} className="rs-pill">{roleName(role)} · Optional</span>)}
-              {activeBrief.min_faces ? <span className="rs-pill">{activeBrief.min_faces === activeBrief.max_faces ? activeBrief.min_faces : `${activeBrief.min_faces}–${activeBrief.max_faces}`} people</span> : null}
-            </div>
-            {state !== "placed" ? <p className="rs-why">{whyNotPlaced(activeBrief)}</p> : null}
+            <p className="rs-win-kicker">Window {String(windowNo).padStart(2, "0")}</p>
+            {canEdit ? (
+              <div className="slot-brief-fields" data-testid="slot-brief-edit">
+                <label>Shot type
+                  <select value={activeEdit.shot_type} onChange={(e) => patchBrief({ shot_type: e.target.value })}>
+                    {SHOT_CHOICES.map((s) => <option key={s} value={s}>{shotLabel(s)}</option>)}
+                    {SHOT_CHOICES.includes(activeEdit.shot_type as typeof SHOT_CHOICES[number]) ? null : <option value={activeEdit.shot_type}>{shotLabel(activeEdit.shot_type)}</option>}
+                  </select>
+                </label>
+                <fieldset>
+                  <legend>This window is</legend>
+                  <label><input type="radio" name="slot-req" checked={activeEdit.requirement === "required"} onChange={() => patchBrief({ requirement: "required" })} /> Required</label>
+                  <label><input type="radio" name="slot-req" checked={activeEdit.requirement === "optional"} onChange={() => patchBrief({ requirement: "optional" })} /> Optional</label>
+                </fieldset>
+                <label>People (roles, comma separated)
+                  <input value={activeEdit.must_include_roles.join(", ")} onChange={(e) => patchBrief({ must_include_roles: e.target.value.split(",").map((x) => x.trim()).filter(Boolean) })} placeholder="bride, groom" />
+                </label>
+                <label>Edit notes (non-destructive)
+                  <textarea rows={3} value={activeEdit.notes} onChange={(e) => patchBrief({ notes: e.target.value })} placeholder="Treatment or briefing notes. The layout is not changed." />
+                </label>
+                <p className="rs-hint">Saved with this album slot. Window size and place cannot be changed.</p>
+              </div>
+            ) : (
+              <div className="slot-brief-fields" data-testid="slot-brief-readonly">
+                <div className="rs-people">
+                  <span className="rs-pill req">{shotLabel(activeEdit.shot_type)} · {activeEdit.requirement === "required" ? "Required" : "Optional"}</span>
+                  {activeEdit.must_include_roles.length ? activeEdit.must_include_roles.map((r) => <span key={r} className="rs-pill">{roleName(r)}</span>) : <span className="rs-pill">Anyone from the event</span>}
+                </div>
+                {activeEdit.notes ? <p className="rs-why">{activeEdit.notes}</p> : <p className="rs-hint">No edit notes yet.</p>}
+                <p className="rs-hint">Only an admin or studio owner can change this brief. The window itself cannot be moved or resized.</p>
+              </div>
+            )}
+            {state !== "placed" ? <p className="rs-why">{whyNotPlaced({ ...activeBrief, must_include_roles: activeEdit.must_include_roles })}</p> : null}
             {activeSlot.preview_url ? (
               <p className={`rs-crown ${activeClearance == null ? "" : activeClearance < CROWN_MIN ? "bad" : "ok"}`}>
                 <Icon name="warn" />
@@ -786,38 +817,6 @@ export function ReviewStudio({
               <button type="button" data-testid="spot-heal" onClick={() => patchPhoto({ heal: photo.heal.slice(0, -1) }, "Remove last dab")} disabled={!photo.heal.length}>Remove last dab</button>
               <button type="button" data-testid="reset-photo" onClick={() => patchPhoto(defaultPhoto(), "Reset photo")}>Reset photo</button>
             </div>
-          </section>
-        ) : null}
-        {panel === "adjust" && tool === "frame" && frame ? (
-          <section>
-            <h4>Window</h4>
-            {frameSlider("Width", "w", 5, 95)}
-            {frameSlider("Height", "h", 5, 95)}
-            {frameSlider("Corner radius", "radius", 0, 40)}
-            {frameSlider("Border", "stroke", 0, 12)}
-            {frameSlider("Shadow", "shadow", 0, 24)}
-            {frameSlider("Opacity", "opacity", 0.2, 1, 0.05)}
-            {frameSlider("Rotate", "rotate", -30, 30)}
-            <h4>Blend</h4>
-            <div className="rs-seg wide">
-              {["normal", "multiply", "screen", "overlay"].map((mode) => (
-                <button key={mode} type="button" className={frame.blend === mode ? "on" : ""} onClick={() => patchFrame({ blend: mode }, `Blend ${mode}`)}>{mode[0].toUpperCase() + mode.slice(1)}</button>
-              ))}
-            </div>
-            <h4>Arrange</h4>
-            <div className="rs-picks">
-              <button type="button" data-testid="slot-lock" className={frame.locked ? "on" : ""} onClick={() => commit({ ...doc, frames: { ...doc.frames, [active]: { ...frame, locked: !frame.locked } } }, frame.locked ? "Unlock window" : "Lock window")}>{frame.locked ? "Unlock" : "Lock"}</button>
-              <button type="button" data-testid="align-left" disabled={selected.length < 2} onClick={() => commit({ ...doc, frames: alignFrames(doc.frames, selected, "left") }, "Align left")}>Align left</button>
-              <button type="button" data-testid="distribute-x" disabled={selected.length < 3} onClick={() => commit({ ...doc, frames: distributeFrames(doc.frames, selected, "x") }, "Distribute")}>Distribute</button>
-              <button type="button" data-testid="swap-slots" disabled={selected.length < 2} onClick={() => {
-                const other = selected.find((id) => id !== active);
-                if (!other) return;
-                commit({ ...doc, photos: { ...doc.photos, [active]: doc.photos[other] || defaultPhoto(), [other]: doc.photos[active] || defaultPhoto() } }, "Swap photos");
-              }}>Swap photos</button>
-              <button type="button" onClick={() => patchFrame({ z: frame.z + 1 }, "Bring forward")}>Forward</button>
-              <button type="button" onClick={() => patchFrame({ z: frame.z - 1 }, "Send backward")}>Backward</button>
-            </div>
-            <p className="rs-hint">Drag the window on the spread. Shift-click to select more than one. Snaps to thirds, the fold and other windows.</p>
           </section>
         ) : null}
         {panel === "adjust" && tool === "ground" ? (

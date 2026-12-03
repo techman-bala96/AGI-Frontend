@@ -9,6 +9,7 @@ import {
   getEventTypes,
   listIdentities,
   listPublishedTemplateSets,
+  me,
   selectTemplate,
   updateAlbum,
   type AvailableTemplate,
@@ -17,7 +18,6 @@ import {
 } from "@/lib/api";
 import { hrefFor } from "@/lib/flow";
 import { lookForApi, lookTitle, sizeLabel, TEMPLATE_SIZES } from "@/lib/templateCatalog";
-import { slotDisplayLabel } from "@/lib/slotRequirements";
 import { AuthThumb } from "@/components/thoranam/FileReport";
 import { BlankSpread, type RegistryPerson } from "@/components/thoranam/BlankSpread";
 
@@ -69,6 +69,7 @@ function GambitsInner() {
   const [view, setView] = useState<"library" | "sets">("sets");
   const [samplePreview, setSamplePreview] = useState(false);
   const [people, setPeople] = useState<RegistryPerson[]>([]);
+  const [role, setRole] = useState("");
 
   async function loadSets(slug: string, family: string, ori: string, sheet: string) {
     if (!slug || !sheet) {
@@ -156,6 +157,10 @@ function GambitsInner() {
     void listIdentities(Number(albumId)).then(setPeople).catch(() => setPeople([]));
   }, [albumId]);
 
+  useEffect(() => {
+    void me().then((u) => setRole(u.role || "")).catch(() => setRole(""));
+  }, []);
+
   const sizes = useMemo(
     () => Array.from(new Set(catalog.map((t) => normSize(t.sheet_size)).filter(Boolean))),
     [catalog]
@@ -205,7 +210,7 @@ function GambitsInner() {
       albumId={albumId}
       kicker="Step 04 · Gambits"
       headline="Blank spreads, ready for *your* photographs."
-      lede="Each template is an empty layout: numbered windows on the cream page, with the shot type, required or optional, and the people that window is for. Your photographs go in later, after you upload them."
+      lede="Each template is an empty layout: numbered windows on the cream page. Hover or tap a window to see the shot type, whether it is required, and who it is for. Your photographs go in later, after you upload them."
       onNext={next}
       nextDisabled={source === "sets" ? !setPick : !selected}
       meta={source === "sets" ? (pickedSet ? pickedSet.name : "Choose a set") : selected ? templateName(selected, cards.indexOf(selected)) : `${cards.length} spreads`}
@@ -255,7 +260,7 @@ function GambitsInner() {
       <p className="gb-note" data-testid="fallback-note">
         {source === "sets"
           ? "Studio sets are the PSDs your studio published for this category. The newest is selected, and auto-fill uses it."
-          : `${cards.length} blank spreads for this event and look, in ${size ? size.replace("x", "×") : "this size"}. Windows show who and what belongs in each. Sample photographs are a demo only, off unless you turn them on.`}
+          : `${cards.length} blank spreads for this event and look, in ${size ? size.replace("x", "×") : "this size"}. Hover or tap a window for its brief. Sample photographs are a demo only, off unless you turn them on.`}
       </p>
       {error ? <div className="note state-error" role="alert" style={{ marginBottom: 16 }}>{error}</div> : null}
 
@@ -306,6 +311,8 @@ function GambitsInner() {
                     height={t.canvas_height}
                     orientation={t.orientation || orientation}
                     people={people}
+                    templateId={t.id}
+                    role={role}
                     label={templateName(t, index)}
                   />
                 ) : (
@@ -343,22 +350,16 @@ function GambitsInner() {
                 height={selected.canvas_height}
                 orientation={selected.orientation || orientation}
                 people={people}
+                templateId={selected.id}
+                role={role}
                 detail
                 label={templateName(selected, cards.indexOf(selected))}
               />
             )}
           </div>
-          {(selected.slots || []).length > 0 ? (
-            <div className="chips" style={{ marginTop: 14 }}>
-              {(selected.slots || []).map((s, i) => (
-                <span key={`${s.sheet_index}-${s.slot_id}-${i}`} className="chip">
-                  {String(i + 1).padStart(2, "0")} · {s.label || slotDisplayLabel(s.slot_id, s.instruction_text)}
-                  {s.requirement ? ` · ${s.requirement}` : ""}
-                  {s.must_include_roles?.length ? ` · ${s.must_include_roles.join(", ")}` : ""}
-                </span>
-              ))}
-            </div>
-          ) : null}
+          <p className="gb-note" style={{ marginTop: 14 }}>
+            Hover a window, or tap it, to see the shot type, whether it is required, who it is for, and any edit notes. The windows themselves cannot be moved or resized.
+          </p>
         </div>
       ) : null}
     </FlowShell>
