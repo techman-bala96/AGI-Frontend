@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { FlowShell } from "@/components/thoranam/FlowShell";
-import { dashboardCompleted, dashboardFailed, dashboardInProgress, listAlbumImages, listFootage, listIdentities } from "@/lib/api";
+import { dashboardCompleted, dashboardFailed, dashboardInProgress, listAlbumImages, listFootage, listIdentities, mediaUrl } from "@/lib/api";
 import { FLOW, hrefFor } from "@/lib/flow";
 
 type Row = { id: number; title: string; status: string; sheet_count: number; progress_message?: string; output_pdf_url?: string };
@@ -14,6 +14,7 @@ export default function DashboardPage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState({ faces: 0, photos: 0, clips: 0 });
+  const [previews, setPreviews] = useState<string[]>([]);
 
   useEffect(() => {
     (async () => {
@@ -29,6 +30,7 @@ export default function DashboardPage() {
             listFootage(first.id).catch(() => []),
           ]);
           setStats({ faces: faces.length, photos: photos.length, clips: clips.length });
+          setPreviews(photos.map((photo) => mediaUrl(photo.preview_url)).filter(Boolean).slice(0, 3));
         }
       } catch (e) {
         setError(e instanceof Error ? e.message : "Could not load the studio");
@@ -58,7 +60,23 @@ export default function DashboardPage() {
           </button>
         ) : null}
       </div>
-      {error ? <p className="note" style={{ marginTop: 16 }}>{error}</p> : null}
+      {loading ? <div className="state loading-state"><span>Opening the studio</span></div> : null}
+      {error ? <div className="note state" style={{ marginTop: 16 }}><b>The studio could not load.</b><span>{error}</span></div> : null}
+      {!loading && !error ? (
+        <section className="table-scene album-stage" aria-label="Album overview">
+          <div className="bound">
+            <div className="cover-leaf">
+              <p>Album</p>
+              <h2>{active?.title || "Untitled"}</h2>
+              <span>{active ? `${active.sheet_count} sheets` : "No album open"}</span>
+            </div>
+            <div className="open-leaf" style={{ gridTemplateColumns: `repeat(${Math.max(previews.length, 1)}, minmax(0, 1fr))` }}>
+              {previews.length ? previews.map((src) => <img key={src} src={src} alt="" />) : <div className="state empty-state"><b>No photographs yet</b><span>Upload the shoot and the book will open here.</span></div>}
+              <i className="paper-fold" />
+            </div>
+          </div>
+        </section>
+      ) : null}
       <section className="sec bento">
         <div className="card pad b-m tilt rv">
           <div className="sheen" />
@@ -89,8 +107,8 @@ export default function DashboardPage() {
       </section>
       <section className="sec">
         <div className="sec-h"><h2 className="h2">Your events</h2></div>
-        {loading ? <p className="muted">Loading…</p> : rows.length === 0 ? (
-          <div className="note">No albums yet. Start an event and the catalog will offer the templates that exist for it.</div>
+        {loading ? <div className="state loading-state"><span>Gathering your events</span></div> : rows.length === 0 ? (
+          <div className="state empty-state"><b>No albums yet</b><span>Start an event. The catalog offers the templates that exist for it.</span></div>
         ) : (
           <div className="recent">
             {rows.map((a) => (

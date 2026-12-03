@@ -79,10 +79,16 @@ function docFromSlots(slots: SlotIn[]): ReviewDoc {
 export function ReviewStudio({
   albumId,
   slots,
+  sheets,
+  sheetIndex = 0,
+  onPickSheet,
   onSave,
 }: {
   albumId?: number;
   slots: SlotIn[];
+  sheets?: Array<{ id: number; slots: SlotIn[] }>;
+  sheetIndex?: number;
+  onPickSheet?: (index: number) => void;
   onSave: (slotId: number, body: { edit_params: Record<string, unknown>; crop_data: { x: number; y: number; width: number; height: number }; rotation: number }) => void;
 }) {
   const history = useRef<History | null>(null);
@@ -306,8 +312,31 @@ export function ReviewStudio({
     );
   }
 
+  const film = sheets?.length ? sheets : [{ id: 0, slots }];
+
   return (
-    <div className="review" data-testid="review-studio">
+    <div className="review desk" data-testid="review-studio">
+      <aside className="desk-film" aria-label="Spreads">
+        <p className="desk-kicker">Spreads</p>
+        {film.map((sheet, index) => {
+          const thumb = sheet.slots.map((slot) => proxy[String(slot.id)] || (slot.preview_url ? mediaUrl(slot.preview_url) : "")).find(Boolean);
+          return (
+            <button
+              key={sheet.id || index}
+              type="button"
+              className={`desk-page ${index === sheetIndex ? "on" : ""}`}
+              onClick={() => onPickSheet?.(index)}
+            >
+              <span className="desk-mini">
+                {thumb ? <img src={thumb} alt="" /> : <i />}
+                <b />
+              </span>
+              <em>{String(index + 1).padStart(2, "0")}</em>
+            </button>
+          );
+        })}
+      </aside>
+      <div className="desk-stage">
       <div className="review-tools" role="toolbar" aria-label="Review tools">
         {TOOLS.map(([id, label]) => (
           <button key={id} type="button" className={tool === id ? "on" : ""} data-testid={`tool-${id}`} onClick={() => setTool(id)}>{label}</button>
@@ -319,6 +348,7 @@ export function ReviewStudio({
           {historyLabels.map((label, index) => <li key={`${label}-${index}`}>{label}</li>)}
         </ol>
       </div>
+      <div className="table-scene">
       <div
         className="review-stage"
         data-testid="review-stage"
@@ -327,7 +357,9 @@ export function ReviewStudio({
           setZoom((value) => Math.min(3, Math.max(0.4, value + (event.deltaY < 0 ? 0.08 : -0.08))));
         }}
       >
+        <div className="rulers" aria-hidden="true"><span className="ruler-x" /><span className="ruler-y" /></div>
         <div className="review-spread" style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`, background: doc.background.gradient || doc.background.color, opacity: doc.background.opacity, filter: doc.background.blur ? `blur(${doc.background.blur}px)` : undefined }}>
+          <i className="paper-fold" aria-hidden="true" />
           {doc.background.texture ? <div className="review-texture" /> : null}
           {guide != null ? <div className="review-guide" style={{ left: `${guide}%` }} /> : null}
           {ordered.map(([id, item]) => {
@@ -373,6 +405,8 @@ export function ReviewStudio({
                   />
                 ) : <span>{slots.find((slot) => String(slot.id) === id)?.slot_id_in_layout}</span>}
                 {look.vignette > 0 ? <i className="review-vignette" style={{ opacity: look.vignette }} /> : null}
+                {look.grain > 0 ? <i className="review-grain" style={{ opacity: Math.min(0.55, look.grain) }} /> : null}
+                {doc.notes[id] ? <em className="edit-badge">Notes</em> : null}
                 {look.heal.map((dab, index) => (
                   <i key={`${dab.x}-${index}`} className="review-heal" style={{ left: `${dab.x}%`, top: `${dab.y}%`, width: dab.r * 2, height: dab.r * 2 }} />
                 ))}
@@ -390,10 +424,12 @@ export function ReviewStudio({
           <button type="button" aria-label="Pan left" onClick={() => setPan((value) => ({ ...value, x: value.x - 20 }))}>Pan</button>
         </div>
       </div>
-      <aside className="review-panel" data-testid="review-panel">
-        {tool === "move" ? (
-          <div>
-            <h3>Photo place</h3>
+      </div>
+      </div>
+      <aside className="review-panel desk-inspector" data-testid="review-panel">
+        {(
+          <section className={tool === "move" ? "on" : ""}>
+            <h3>Transform</h3>
             {slider("Move X", "x", -40, 40, 1)}
             {slider("Move Y", "y", -40, 40, 1)}
             {slider("Scale", "scale", 50, 180, 1)}
@@ -402,11 +438,11 @@ export function ReviewStudio({
               <button type="button" data-testid="flip-x" className={photo.flipX ? "on" : ""} onClick={() => patchPhoto({ flipX: !photo.flipX })}>Flip horizontal</button>
               <button type="button" data-testid="flip-y" className={photo.flipY ? "on" : ""} onClick={() => patchPhoto({ flipY: !photo.flipY })}>Flip vertical</button>
             </div>
-          </div>
-        ) : null}
-        {tool === "tone" ? (
-          <div>
-            <h3>Tone</h3>
+          </section>
+        )}
+        {(
+          <section className={tool === "tone" ? "on" : ""}>
+            <h3>Light</h3>
             <canvas ref={histogram} data-testid="histogram" width={220} height={64} className="review-histogram" />
             {slider("Exposure", "exposure", -1, 1)}
             {slider("Contrast", "contrast", 0.5, 1.8)}
@@ -414,16 +450,17 @@ export function ReviewStudio({
             {slider("Shadows", "shadows", -1, 1)}
             {slider("White balance", "temperature", -100, 100, 1)}
             {slider("Tint", "tint", -100, 100, 1)}
-          </div>
-        ) : null}
-        {tool === "color" ? (
-          <div>
+          </section>
+        )}
+        {(
+          <section className={tool === "color" ? "on" : ""}>
             <h3>Colour</h3>
             <svg data-testid="curves" viewBox="0 0 100 100" className="review-curves">
               <polyline points={`0,100 50,${100 - photo.curvesMid * 50} 100,0`} fill="none" stroke="#F6B93B" strokeWidth="3" />
             </svg>
             {slider("Saturation", "saturation", 0, 2)}
             {slider("Vibrance", "vibrance", -1, 1)}
+            <h3>Tone curve</h3>
             {slider("Curves mid", "curvesMid", 0.6, 1.6)}
             {slider("Levels black", "levelsBlack", 0, 0.4)}
             {slider("Levels white", "levelsWhite", 0.6, 1)}
@@ -443,10 +480,21 @@ export function ReviewStudio({
                 <button key={key} type="button" data-testid={`look-${key}`} className={photo[key] ? "on" : ""} onClick={() => patchPhoto({ [key]: !photo[key] })}>{label}</button>
               ))}
             </div>
-          </div>
-        ) : null}
-        {tool === "fix" ? (
-          <div>
+          </section>
+        )}
+        {(
+          <section>
+            <h3>Black and white</h3>
+            <div className="rule-picks">
+              <button type="button" className={photo.matte ? "on" : ""} onClick={() => patchPhoto({ matte: !photo.matte })}>Matte</button>
+              <button type="button" className={photo.bw ? "on" : ""} onClick={() => patchPhoto({ bw: !photo.bw })}>Black and white</button>
+            </div>
+            {slider("Grain", "grain", 0, 1)}
+            {slider("Vignette", "vignette", 0, 1)}
+          </section>
+        )}
+        {(
+          <section className={tool === "fix" ? "on" : ""}>
             <h3>Retouch</h3>
             <div className="rule-picks">
               {(["heal", "clone", "spot"] as const).map((mode) => (
@@ -455,7 +503,6 @@ export function ReviewStudio({
             </div>
             {slider("Sharpen", "sharpen", 0, 1)}
             {slider("Denoise", "denoise", 0, 1)}
-            {slider("Vignette", "vignette", 0, 1)}
             {slider("Blur", "blur", 0, 8, 0.1)}
             <button
               type="button"
@@ -481,13 +528,14 @@ export function ReviewStudio({
               />
             </label>
             <button type="button" data-testid="reset-photo" onClick={() => patchPhoto(defaultPhoto())}>Reset photo</button>
-          </div>
-        ) : null}
-        {tool === "frame" && frame ? (
-          <div>
-            <h3>Slot</h3>
+          </section>
+        )}
+        {frame ? (
+          <section className={tool === "frame" ? "on" : ""}>
+            <h3>Crop</h3>
             <label className="review-slider">Width <input aria-label="Slot width" type="range" min={5} max={90} value={frame.w} onChange={(e) => patchFrame({ w: Number(e.target.value) })} /></label>
             <label className="review-slider">Height <input aria-label="Slot height" type="range" min={5} max={90} value={frame.h} onChange={(e) => patchFrame({ h: Number(e.target.value) })} /></label>
+            <h3>Frame</h3>
             <label className="review-slider">Corners <input aria-label="Corner radius" type="range" min={0} max={40} value={frame.radius} onChange={(e) => patchFrame({ radius: Number(e.target.value) })} /></label>
             <label className="review-slider">Stroke <input aria-label="Stroke" type="range" min={0} max={12} value={frame.stroke} onChange={(e) => patchFrame({ stroke: Number(e.target.value) })} /></label>
             <label className="review-slider">Shadow <input aria-label="Shadow" type="range" min={0} max={24} value={frame.shadow} onChange={(e) => patchFrame({ shadow: Number(e.target.value) })} /></label>
@@ -510,20 +558,20 @@ export function ReviewStudio({
               }}>Swap photos</button>
               <button type="button" onClick={() => patchFrame({ z: frame.z + 1 })}>Forward</button>
             </div>
-          </div>
+          </section>
         ) : null}
-        {tool === "ground" ? (
-          <div>
+        {(
+          <section className={tool === "ground" ? "on" : ""}>
             <h3>Background</h3>
             <label className="review-slider">Colour <input aria-label="Background colour" type="color" value={doc.background.color} onChange={(e) => commit({ ...doc, background: { ...doc.background, color: e.target.value, gradient: "" } })} /></label>
             <button type="button" data-testid="gradient" onClick={() => commit({ ...doc, background: { ...doc.background, gradient: "linear-gradient(135deg,#F6B93B,#E2462F)" } })}>Gradient</button>
             <button type="button" data-testid="texture" onClick={() => commit({ ...doc, background: { ...doc.background, texture: !doc.background.texture } })}>Texture</button>
             <label className="review-slider">Blur <input aria-label="Background blur" type="range" min={0} max={12} value={doc.background.blur} onChange={(e) => commit({ ...doc, background: { ...doc.background, blur: Number(e.target.value) } })} /></label>
             <label className="review-slider">Ground opacity <input aria-label="Background opacity" type="range" min={0.3} max={1} step={0.05} value={doc.background.opacity} onChange={(e) => commit({ ...doc, background: { ...doc.background, opacity: Number(e.target.value) } })} /></label>
-          </div>
-        ) : null}
-        {tool === "layers" ? (
-          <div>
+          </section>
+        )}
+        {(
+          <section className={tool === "layers" ? "on" : ""}>
             <h3>Layers</h3>
             {ordered.map(([id, item]) => (
               <button key={id} type="button" className={id === active ? "on" : ""} onClick={() => { setActive(id); setSelected([id]); }}>
@@ -545,8 +593,8 @@ export function ReviewStudio({
             <button type="button" data-testid="apply-notes" onClick={() => patchPhoto(applyNotes(photo, doc.notes[active] || ""))}>Apply notes</button>
             <button type="button" data-testid="revert-notes" onClick={() => patchPhoto(defaultPhoto())}>Revert treatment</button>
             {doc.notes[active] ? <p className="muted">Notes are on this slot and can be reverted.</p> : null}
-          </div>
-        ) : null}
+          </section>
+        )}
       </aside>
     </div>
   );

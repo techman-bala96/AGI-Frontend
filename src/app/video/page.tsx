@@ -160,8 +160,14 @@ function VideoInner() {
       onNext={async () => { if (albumId) { await saveFilm(Number(albumId), timelineRef.current); router.push(hrefFor("export", albumId)); } }}
       meta={clips.length ? `${clips.length} clips` : "No footage yet"}
     >
-      {error ? <div className="note" style={{ marginBottom: 12 }}>{error}</div> : null}
-      <div className="card pad" style={{ marginBottom: 16 }}>
+      {error ? <div className="note state" style={{ marginBottom: 12 }}><b>The film desk could not finish that.</b><span>{error}</span></div> : null}
+      <div className="film-desk">
+      <div className="title-stage">
+        <div className="title-card" aria-label="Title card preview">
+          <p>{brief.event_name || "The wedding of"}</p>
+          <h2>{brief.main_persons || prompt}</h2>
+          <span>{[brief.venue, brief.date].filter(Boolean).join(" · ") || "Venue · date"}</span>
+        </div>
         <h2 className="h2" style={{ fontSize: 26 }}>Opening title</h2>
         <div className="brief" style={{ marginTop: 12 }}>
           <label className="fld">Event name <input aria-label="Event name" value={brief.event_name || ""} onChange={(e) => setBrief({ event_name: e.target.value })} /></label>
@@ -178,6 +184,7 @@ function VideoInner() {
         <div>
           <div className="sec-h"><h2 className="h2" style={{ fontSize: 22 }}>Footage</h2><span className="chip">{clips.length} clips</span></div>
           <div className="bin">
+            {clips.length === 0 ? <div className="state empty-state"><b>No rushes yet</b><span>Upload the camera originals. The timeline fills as they land.</span></div> : null}
             {clips.map((c) => (
               <button key={c.id} type="button" className={`clip ${active?.id === c.id ? "on" : ""}`} onClick={() => setActive(c)}>
                 <div><b>{c.filename}</b><small>{c.duration_sec ? `${c.duration_sec.toFixed(1)}s` : "duration pending"}</small></div>
@@ -190,7 +197,7 @@ function VideoInner() {
             <input hidden type="file" accept="video/mp4,video/quicktime,video/*" multiple onChange={(e) => void addFiles(e.target.files, "footage")} />
           </label>
           <div className="monitor" style={{ marginTop: 12 }}>
-            {active?.playback_url ? <video src={active.playback_url} controls style={{ width: "100%", height: "100%", objectFit: "contain", background: "#000" }} /> : <div className="muted" style={{ padding: 24 }}>The selected clip plays here.</div>}
+            {active?.playback_url ? <video src={active.playback_url} controls style={{ width: "100%", height: "100%", objectFit: "contain", background: "#000" }} /> : <div className="monitor-empty"><b>{active?.filename || "No clip selected"}</b><span>The picture sits here when a rush is chosen.</span></div>}
           </div>
           <div className="timeline">
             <div className="trk"><span>V1</span>
@@ -220,9 +227,16 @@ function VideoInner() {
         <div className="side">
           <div className="card pad">
             <h2 className="h2" style={{ fontSize: 22 }}>Music</h2>
+            {library.length === 0 ? <div className="state empty-state"><b>No music bed</b><span>The in-app beds appear when the studio can reach them.</span></div> : null}
             {library.map((bed) => (
-              <button key={bed.id} type="button" className="song" onClick={() => commitTimeline((t) => ({ ...t, music_id: bed.id }))}>
+              <button key={bed.id} type="button" className={`song ${timeline.music_id === bed.id ? "on" : ""}`} onClick={() => commitTimeline((t) => ({ ...t, music_id: bed.id }))}>
                 <div>{bed.title}<small>{timeline.music_id === bed.id ? "Selected · royalty-free original" : bed.license}</small></div>
+                <svg className="wave" viewBox="0 0 120 28" aria-hidden="true">
+                  {Array.from({ length: 28 }, (_, index) => {
+                    const height = 6 + ((index * 17 + bed.title.length) % 18);
+                    return <rect key={index} x={index * 4.2} y={14 - height / 2} width="2.2" height={height} />;
+                  })}
+                </svg>
               </button>
             ))}
             <p className="muted" style={{ fontSize: 12 }}>{library.find((b) => b.id === timeline.music_id)?.source}</p>
@@ -242,6 +256,7 @@ function VideoInner() {
             {output ? <video src={output} controls style={{ width: "100%", marginTop: 10, borderRadius: 8 }} /> : null}
           </div>
         </div>
+      </div>
       </div>
     </FlowShell>
   );

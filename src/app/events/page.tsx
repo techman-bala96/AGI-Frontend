@@ -135,8 +135,8 @@ function EventsInner() {
           ))}
         </div>
       </div>
-      {loading ? <p className="muted">Loading events…</p> : shown.length === 0 ? (
-        <div className="note">No events match. The list comes from the studio catalog, not a fixed set of names.</div>
+      {loading ? <div className="state loading-state"><span>Reading the calendar</span></div> : shown.length === 0 ? (
+        <div className="state empty-state"><b>No events match</b><span>The list comes from the studio catalog.</span></div>
       ) : (
         <div className="events">
           {shown.map((e) => (

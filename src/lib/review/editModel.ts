@@ -25,6 +25,8 @@ export type PhotoEdit = {
   denoise: number;
   vignette: number;
   blur: number;
+  grain: number;
+  matte: boolean;
   curvesMid: number;
   levelsBlack: number;
   levelsWhite: number;
@@ -75,7 +77,7 @@ export function defaultPhoto(): PhotoEdit {
     x: 0, y: 0, scale: 100, rotate: 0, flipX: false, flipY: false,
     exposure: 0, contrast: 1, highlights: 0, shadows: 0, temperature: 0, tint: 0,
     saturation: 1, vibrance: 0, bw: false, grayscale: false, sepia: false, duotone: false,
-    warm: false, cool: false, sharpen: 0, denoise: 0, vignette: 0, blur: 0,
+    warm: false, cool: false, sharpen: 0, denoise: 0, vignette: 0, blur: 0, grain: 0, matte: false,
     curvesMid: 1, levelsBlack: 0, levelsWhite: 1, levelsGamma: 1, hue: 0, hslSat: 1, lightness: 0,
     heal: [],
   };
@@ -166,7 +168,7 @@ export function exportAdjustments(photo: PhotoEdit) {
 }
 
 export function cssFilter(photo: PhotoEdit): string {
-  const contrast = photo.contrast * (1 + photo.sharpen * 0.2) * (photo.curvesMid || 1);
+  const contrast = photo.contrast * (1 + photo.sharpen * 0.2) * (photo.curvesMid || 1) * (photo.matte ? 0.88 : 1);
   const saturate = photo.grayscale || photo.bw ? 0 : photo.saturation * photo.hslSat * (1 + photo.vibrance * 0.35);
   const hue = photo.hue + photo.temperature * 0.3 + photo.tint * 0.15 + (photo.warm ? 14 : 0) + (photo.cool ? -14 : 0) + (photo.duotone ? 18 : 0);
   const blur = photo.blur + photo.denoise * 0.35;
@@ -178,6 +180,7 @@ export function cssFilter(photo: PhotoEdit): string {
   ];
   if (hue) parts.push(`hue-rotate(${round(hue)}deg)`);
   if (photo.sepia) parts.push("sepia(0.7)");
+  if (photo.matte) parts.push("sepia(0.16)");
   if (blur > 0) parts.push(`blur(${round(blur)}px)`);
   return parts.join(" ");
 }

@@ -132,20 +132,18 @@ function TemplateInner() {
     >
       {error ? <div className="note" style={{ marginBottom: 12 }}>{error}</div> : null}
       {qualityGate && qualityGate.passed === false ? (
-        <div className="note" data-testid="quality-gate" style={{ marginBottom: 12 }}>
-          <div>
-            <b>Album {albumStatus || "FAILED"}</b>
-            <div>The fill did not pass. The spread stays editable and the cause is listed here.</div>
-            <ul className="problems">
-              {(qualityGate.problems || []).map((problem) => <li key={problem}>{problem}</li>)}
-            </ul>
-          </div>
+        <div className="note gate-bar" data-testid="quality-gate">
+          <b>Needs a person</b>
+          <span>{(qualityGate.problems || [])[0] || "The fill did not pass. The spread stays editable."}</span>
         </div>
       ) : null}
       {!sheet && !(qualityGate && qualityGate.passed === false) ? <div className="note">Select a catalog template before editing spreads.</div> : sheet ? (
         <ReviewStudio
           albumId={albumId ? Number(albumId) : undefined}
           slots={sheet.slots}
+          sheets={sheets.map((item) => ({ id: item.id, slots: item.slots }))}
+          sheetIndex={sheetIx}
+          onPickSheet={setSheetIx}
           onSave={(slotId, body) => { void updateSlotAssignment(slotId, body); }}
         />
       ) : (
