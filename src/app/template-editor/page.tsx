@@ -6,67 +6,19 @@ import { FlowShell } from "@/components/thoranam/FlowShell";
 import { getAlbum, getPublishedTemplateSet, listAlbumImages, listAlbumSheets, updateSlotAssignment, type AlbumSheet, type TemplateSet } from "@/lib/api";
 import { AuthThumb } from "@/components/thoranam/FileReport";
 import { hrefFor } from "@/lib/flow";
-import { slotDisplayLabel } from "@/lib/slotRequirements";
-import { ReviewStudio } from "@/components/review/ReviewStudio";
-
-function maskClip(mask?: { points?: number[][]; parts?: { op?: string; points: number[][] }[] } | null) {
-  const parts = mask?.parts || [];
-  if (parts.length) {
-    const d = parts
-      .map((part) => `${part.points.map(([x, y], i) => `${i ? "L" : "M"}${x} ${y}`).join(" ")} Z`)
-      .join(" ");
-    return { kind: "path" as const, d, evenodd: parts.some((part) => part.op === "subtract") };
-  }
-  const points = mask?.points || [];
-  if (points.length < 3) return undefined;
-  return { kind: "polygon" as const, value: `polygon(${points.map(([x, y]) => `${x * 100}% ${y * 100}%`).join(",")})` };
-}
-
-function frameStyle(
-  saved?: { x?: number; y?: number; width?: number; height?: number } | null,
-  nudge?: { x: number; y: number; scale: number } | null
-) {
-  const w = saved?.width;
-  const h = saved?.height;
-  if (!w || !h) return { objectFit: "cover" as const, width: "100%", height: "100%", left: "0", top: "0", maxWidth: "none" };
-  const scale = (nudge?.scale || 100) / 100;
-  const x = (saved?.x || 0) - (nudge?.x || 0);
-  const y = (saved?.y || 0) - (nudge?.y || 0);
-  // left/top percentages are of the hole. A percentage margin is of the hole's width, which shoved portraits out of the window.
-  return {
-    width: `${(100 / w) * 100 / scale}%`,
-    height: `${(100 / h) * 100 / scale}%`,
-    left: `${-(x / w) * 100 / scale}%`,
-    top: `${-(y / h) * 100 / scale}%`,
-    maxWidth: "none",
-    objectFit: "fill" as const,
-  };
-}
-
-function roleName(role: string) {
-  const known: Record<string, string> = {
-    bride: "Bride",
-    groom: "Groom",
-    bride_mother: "Bride's mother",
-    bride_father: "Bride's father",
-    groom_mother: "Groom's mother",
-    groom_father: "Groom's father",
-  };
-  return known[role] || role.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
-}
+import { ReviewStudio, type TrayPhoto } from "@/components/review/ReviewStudio";
 
 function TemplateInner() {
   const router = useRouter();
   const albumId = useSearchParams().get("albumId");
   const [sheets, setSheets] = useState<AlbumSheet[]>([]);
-  const [images, setImages] = useState<Array<{ id: number; preview_url?: string; filename?: string }>>([]);
+  const [images, setImages] = useState<TrayPhoto[]>([]);
   const [sheetIx, setSheetIx] = useState(0);
-  const [slotId, setSlotId] = useState<number | null>(null);
-  const [photoId, setPhotoId] = useState<number | null>(null);
   const [error, setError] = useState("");
-  const [crop, setCrop] = useState({ scale: 100, x: 0, y: 0 });
+  const [loading, setLoading] = useState(true);
   const [qualityGate, setQualityGate] = useState<{ passed?: boolean; problems?: string[] } | null>(null);
   const [albumStatus, setAlbumStatus] = useState("");
+  const [size, setSize] = useState("15x28");
   const [templateSet, setTemplateSet] = useState<TemplateSet | null>(null);
 
   async function load() {
@@ -74,89 +26,117 @@ function TemplateInner() {
     const s = await listAlbumSheets(Number(albumId));
     const imgs = await listAlbumImages(Number(albumId)).catch(() => []);
     setSheets(s);
-    setImages(imgs);
-    setSlotId(s[0]?.slots[0]?.id ?? null);
+    setImages(imgs as TrayPhoto[]);
   }
   useEffect(() => {
     let cancel = false;
-    load().catch((e) => { if (!cancel) setError(e instanceof Error ? e.message : "Could not load spreads"); });
+    load()
+      .catch((e) => { if (!cancel) setError(friendly(e, "The spreads could not be loaded.")); })
+      .finally(() => { if (!cancel) setLoading(false); });
     if (albumId) {
       getAlbum(Number(albumId))
         .then((album) => {
           if (cancel) return;
-        setAlbumStatus(String(album.status || ""));
-        const gate = album.background_config?.quality_gate;
-        setQualityGate(gate && typeof gate === "object" ? gate : null);
-        if (album.template_set_id) {
-          getPublishedTemplateSet(Number(album.template_set_id)).then(setTemplateSet).catch(() => setTemplateSet(null));
-        }
+          setAlbumStatus(String(album.status || ""));
+          if (album.album_size) setSize(String(album.album_size));
+          const gate = album.background_config?.quality_gate;
+          setQualityGate(gate && typeof gate === "object" ? gate : null);
+          if (album.template_set_id) {
+            getPublishedTemplateSet(Number(album.template_set_id)).then(setTemplateSet).catch(() => setTemplateSet(null));
+          }
         })
         .catch(() => { if (!cancel) setQualityGate(null); });
+    } else {
+      setLoading(false);
     }
     return () => { cancel = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [albumId]);
 
   const sheet = sheets[sheetIx];
+  const all = sheets.flatMap((s, index) => s.slots.map((slot) => ({ slot, index })));
+  const filled = all.filter(({ slot }) => slot.preview_url).length;
+  const open = all.filter(({ slot }) => !slot.preview_url);
+  const nextOpen = open.find(({ index }) => index > sheetIx) || open[0];
 
-  async function saveCrop(next = crop, target = slotId) {
-    if (!target) return;
-    setCrop(next);
-    await updateSlotAssignment(target, { crop_data: next });
-  }
-
-  function nudge(partial: Partial<typeof crop>) {
-    const next = { ...crop, ...partial };
-    void saveCrop(next);
-  }
-
-  async function place(target = slotId) {
-    if (!target || !photoId) {
-      setError("Choose a photo and a slot.");
-      return;
-    }
+  async function place(slotId: number, imageId: number) {
     setError("");
-    await updateSlotAssignment(target, { image_id: photoId });
-    await load();
+    try {
+      await updateSlotAssignment(slotId, { image_id: imageId });
+      await load();
+    } catch (e) {
+      setError(friendly(e, "That photo could not be placed. Try again."));
+    }
   }
 
   return (
     <FlowShell
       step="template"
       albumId={albumId}
-      kicker="Step 09 · Template editor"
-      headline="Shape the *spread* around the story."
-      lede="Each hole comes from the catalog template. Place a real uploaded photo into it, then nudge the crop."
+      kicker="Step 09 · Review"
+      headline="The finishing *room*."
+      lede="Every spread from the catalog template, with the photos auto-fill placed. Fix the crop and the light, or place a photo by hand in any window it left open."
       onNext={async () => { if (albumId) router.push(hrefFor("video", albumId)); }}
-      meta={sheet ? `Sheet ${sheetIx + 1} / ${sheets.length}` : "No spread"}
+      meta={sheets.length ? `${filled} of ${all.length} windows filled · ${sheets.length} spreads` : "No spreads yet"}
     >
-      {error ? <div className="note" style={{ marginBottom: 12 }}>{error}</div> : null}
-      {qualityGate && qualityGate.passed === false ? (
-        <div className="note gate-bar" data-testid="quality-gate">
-          <b>Needs a person</b>
-          <span>{(qualityGate.problems || [])[0] || "The fill did not pass. The spread stays editable."}</span>
+      {error ? <div className="note state-error" role="alert" style={{ marginBottom: 12 }}>{error}</div> : null}
+      {sheets.length ? (
+        <div className={`review-summary ${open.length ? "warn" : "ok"}`} data-testid="quality-gate">
+          <div className="rsum-main">
+            <span className="rsum-ring" style={{ ["--p" as string]: `${all.length ? (filled / all.length) * 100 : 0}%` }}><b>{filled}</b><small>/{all.length}</small></span>
+            <div>
+              <b>{open.length === 0 ? "Every window has a photo." : `${open.length} ${open.length === 1 ? "window needs" : "windows need"} a photo before print.`}</b>
+              <span>
+                {open.length === 0
+                  ? "Check heads, faces and light on each spread, then go on to the film."
+                  : qualityGate?.problems?.[0]
+                    ? `${qualityGate.problems[0]} Auto-fill leaves a window open rather than place a wrong photo.`
+                    : "Auto-fill leaves a window open rather than place a photo that does not match its brief. Open it and place one from the Photos tab."}
+              </span>
+            </div>
+          </div>
+          {nextOpen ? (
+            <button type="button" className="btn" onClick={() => setSheetIx(nextOpen.index)}>
+              Review spread {String(nextOpen.index + 1).padStart(2, "0")} <span aria-hidden>→</span>
+            </button>
+          ) : null}
         </div>
       ) : null}
-      {!sheet && !(qualityGate && qualityGate.passed === false) ? <div className="note">Select a catalog template before editing spreads.</div> : sheet ? (
+      {loading ? (
+        <div className="state loading-state rs-skeleton" aria-busy="true"><span>Laying out the spreads</span></div>
+      ) : !albumId ? (
+        <div className="state empty-state"><b>No album is open</b><span>Start or resume an event from the studio first.</span></div>
+      ) : !sheet ? (
+        <div className="state empty-state">
+          <b>No spreads yet</b>
+          <span>{albumStatus === "AUTO_FILL_RUNNING" ? "Auto-fill is still placing photos. This page fills in when it finishes." : "Choose a template in Gambits and place the photos on the Album photos step. The spreads open here."}</span>
+          {(templateSet?.files || []).filter((file) => file.thumbnail_url).slice(0, 1).map((file) => (
+            <AuthThumb key={file.id ?? file.filename} url={file.thumbnail_url} alt={file.filename} className="cover" />
+          ))}
+        </div>
+      ) : (
         <ReviewStudio
           albumId={albumId ? Number(albumId) : undefined}
           slots={sheet.slots}
           sheets={sheets.map((item) => ({ id: item.id, slots: item.slots }))}
           sheetIndex={sheetIx}
           onPickSheet={setSheetIx}
-          onSave={(slotId, body) => { void updateSlotAssignment(slotId, body); }}
+          onSave={(slotId, body) => { void updateSlotAssignment(slotId, body).catch(() => setError("A change could not be saved. Check the connection; it will be kept on this screen.")); }}
+          images={images}
+          onPlace={place}
+          sheetSize={size}
         />
-      ) : (
-        <div className="tspread" data-testid="editor-layout" style={{ background: "#F3EEE6" }}>
-          {(templateSet?.files || []).filter((file) => file.thumbnail_url).slice(0, 1).map((file) => (
-            <AuthThumb key={file.id ?? file.filename} url={file.thumbnail_url} alt={file.filename} className="cover" />
-          ))}
-        </div>
       )}
     </FlowShell>
   );
 }
 
+function friendly(e: unknown, fallback: string) {
+  const raw = e instanceof Error ? e.message : "";
+  if (/failed to fetch|network|aborted/i.test(raw)) return "The studio could not reach the server. Check the connection and try again.";
+  return fallback;
+}
+
 export default function TemplateEditorPage() {
-  return <Suspense fallback={<div className="page">Loading…</div>}><TemplateInner /></Suspense>;
+  return <Suspense fallback={<div className="page" />}><TemplateInner /></Suspense>;
 }

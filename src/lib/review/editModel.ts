@@ -285,6 +285,20 @@ export class History {
     return this.current();
   }
 
+  /** Step straight to one entry of the history panel. */
+  jump(index: number): ReviewDoc {
+    this.index = Math.min(this.stack.length - 1, Math.max(0, index));
+    return this.current();
+  }
+
+  get position() {
+    return this.index;
+  }
+
+  get size() {
+    return this.stack.length;
+  }
+
   get canUndo() {
     return this.index > 0;
   }

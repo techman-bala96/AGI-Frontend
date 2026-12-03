@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Bricolage_Grotesque, Geist_Mono, Instrument_Serif } from "next/font/google";
 import "./globals.css";
 import "@/styles/thoranam.css";
+import "@/styles/studio.css";
 
 const serif = Instrument_Serif({
   variable: "--font-serif",

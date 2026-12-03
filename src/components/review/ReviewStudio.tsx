@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { mediaUrl, renderPreview, saveAlbumEdits } from "@/lib/api";
 import {
   History,
@@ -15,12 +15,12 @@ import {
   exportAdjustments,
   photoOps,
   snap,
-  type BackgroundEdit,
   type FrameEdit,
   type PhotoEdit,
   type ReviewDoc,
   type TextLayer,
 } from "@/lib/review/editModel";
+import { CROWN_MIN, briefOf, crownClearance, roleName, slotChapter, slotState, slotTitle, whyNotPlaced } from "@/lib/review/slotInfo";
 
 type SlotIn = {
   id: number;
@@ -31,21 +31,49 @@ type SlotIn = {
   height_pct?: number;
   z_index?: number;
   preview_url?: string;
+  image_id?: number | null;
+  status?: string;
   rotation?: number;
   crop_data?: { x?: number; y?: number; width?: number; height?: number } | null;
   edit_params?: Record<string, unknown> | null;
   instructions?: Record<string, unknown> | null;
 };
 
+export type TrayPhoto = {
+  id: number;
+  preview_url?: string;
+  filename?: string;
+  width?: number | null;
+  height?: number | null;
+  technical_metadata?: { face_boxes?: number[][]; reasons?: string[] } | null;
+};
+
 const TOOLS = [
-  ["move", "Move"],
-  ["tone", "Tone"],
-  ["color", "Colour"],
-  ["fix", "Retouch"],
-  ["frame", "Slot"],
-  ["ground", "Ground"],
-  ["layers", "Layers"],
+  ["move", "Move", "V"],
+  ["tone", "Light", "L"],
+  ["color", "Colour", "C"],
+  ["fix", "Retouch", "J"],
+  ["frame", "Window", "F"],
+  ["ground", "Paper", "G"],
 ] as const;
+type ToolId = (typeof TOOLS)[number][0];
+
+const PANELS = [
+  ["adjust", "Adjust"],
+  ["photos", "Photos"],
+  ["layers", "Layers"],
+  ["history", "History"],
+] as const;
+type PanelId = (typeof PANELS)[number][0];
+
+const TOOL_LABEL: Record<ToolId, string> = {
+  move: "Move photo",
+  tone: "Light",
+  color: "Colour",
+  fix: "Retouch",
+  frame: "Window",
+  ground: "Paper",
+};
 
 function docFromSlots(slots: SlotIn[]): ReviewDoc {
   const photos: Record<string, PhotoEdit> = {};
@@ -70,10 +98,31 @@ function docFromSlots(slots: SlotIn[]): ReviewDoc {
       z: slot.z_index || 0,
       ...(saved.frame || {}),
     });
-    const instructionNotes = String(slot.instructions?.edit_notes || "");
-    notes[id] = saved.notes || instructionNotes;
+    const brief = briefOf(slot.instructions);
+    notes[id] = saved.notes || String(brief.edit_notes || "");
   }
   return { photos, frames, background: defaultBackground(), texts: [], notes };
+}
+
+function Icon({ name }: { name: string }) {
+  const p = { fill: "none", stroke: "currentColor", strokeWidth: 1.6, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
+  const paths: Record<string, React.ReactNode> = {
+    move: <path {...p} d="M12 3v18M3 12h18M8 7l4-4 4 4M8 17l4 4 4-4M7 8l-4 4 4 4M17 8l4 4-4 4" />,
+    tone: <g {...p}><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5" /></g>,
+    color: <g {...p}><path d="M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z" /></g>,
+    fix: <g {...p}><path d="M4 20l7-7M14 4l6 6-7 7-6-6z" /><path d="M9 9l6 6" /></g>,
+    frame: <g {...p}><rect x="4" y="5" width="16" height="14" rx="1.5" /><path d="M4 9h16M9 19V9" /></g>,
+    ground: <g {...p}><path d="M3 7l9-4 9 4-9 4z" /><path d="M3 12l9 4 9-4M3 17l9 4 9-4" /></g>,
+    undo: <path {...p} d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" />,
+    redo: <path {...p} d="M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3" />,
+    minus: <path {...p} d="M5 12h14" />,
+    plus: <path {...p} d="M12 5v14M5 12h14" />,
+    fit: <path {...p} d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />,
+    guides: <g {...p}><path d="M8 3v18M16 3v18M3 8h18M3 16h18" strokeDasharray="2 2" /></g>,
+    snap: <g {...p}><path d="M6 4v8a6 6 0 0 0 12 0V4" /><path d="M6 8h3M15 8h3" /></g>,
+    warn: <g {...p}><path d="M12 3l10 18H2z" /><path d="M12 10v5M12 18v.5" /></g>,
+  };
+  return <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">{paths[name]}</svg>;
 }
 
 export function ReviewStudio({
@@ -83,6 +132,9 @@ export function ReviewStudio({
   sheetIndex = 0,
   onPickSheet,
   onSave,
+  images = [],
+  onPlace,
+  sheetSize = "15x28",
 }: {
   albumId?: number;
   slots: SlotIn[];
@@ -90,30 +142,47 @@ export function ReviewStudio({
   sheetIndex?: number;
   onPickSheet?: (index: number) => void;
   onSave: (slotId: number, body: { edit_params: Record<string, unknown>; crop_data: { x: number; y: number; width: number; height: number }; rotation: number }) => void;
+  images?: TrayPhoto[];
+  onPlace?: (slotId: number, imageId: number) => Promise<void> | void;
+  sheetSize?: string;
 }) {
   const history = useRef<History | null>(null);
   const [doc, setDoc] = useState<ReviewDoc>(() => docFromSlots(slots));
-  const [tool, setTool] = useState<(typeof TOOLS)[number][0]>("tone");
+  const [tool, setTool] = useState<ToolId>("tone");
+  const [panel, setPanel] = useState<PanelId>("adjust");
   const [active, setActive] = useState(String(slots[0]?.id || ""));
   const [selected, setSelected] = useState<string[]>(active ? [active] : []);
   const [zoom, setZoom] = useState(1);
-  const [pan, setPan] = useState({ x: 0, y: 0 });
   const [before, setBefore] = useState(false);
-  const [guide, setGuide] = useState<number | null>(null);
+  const [showGuides, setShowGuides] = useState(true);
+  const [snapOn, setSnapOn] = useState(true);
+  const [guide, setGuide] = useState<{ x: number | null; y: number | null }>({ x: null, y: null });
   const [proxy, setProxy] = useState<Record<string, string>>({});
   const [proxyFile, setProxyFile] = useState<Record<string, File>>({});
   const [pixelSize, setPixelSize] = useState<Record<string, { width: number; height: number }>>({});
   const [rendered, setRendered] = useState<Record<string, string>>({});
-  const [historyLabels, setHistoryLabels] = useState<string[]>(["Opened"]);
+  const [labels, setLabels] = useState<string[]>(["Opened from auto-fill"]);
+  const [position, setPosition] = useState(0);
+  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">("idle");
   const [brush, setBrush] = useState<"heal" | "clone" | "spot">("spot");
+  const [placing, setPlacing] = useState<number | null>(null);
+  const [fit, setFit] = useState({ w: 0, h: 0 });
   const histogram = useRef<HTMLCanvasElement | null>(null);
+  const canvasRef = useRef<HTMLDivElement | null>(null);
   const saveTimer = useRef<number | null>(null);
+
+  const [sheetH, sheetW] = (sheetSize || "15x28").split("x").map(Number);
+  const spreadW = sheetW || 28;
+  const spreadH = sheetH || 15;
+  const aspect = spreadW / spreadH;
 
   const slotKey = slots.map((slot) => `${slot.id}:${slot.preview_url || ""}`).join(",");
   useEffect(() => {
     const start = docFromSlots(slots);
     history.current = new History(start);
     setDoc(start);
+    setLabels(["Opened from auto-fill"]);
+    setPosition(0);
     if (slots[0]) {
       setActive(String(slots[0].id));
       setSelected([String(slots[0].id)]);
@@ -122,11 +191,36 @@ export function ReviewStudio({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slotKey]);
 
-  function commit(next: ReviewDoc) {
+  // Fit the spread to the canvas: as large as the width and the height both allow.
+  useLayoutEffect(() => {
+    const el = canvasRef.current;
+    if (!el) return;
+    const measure = () => {
+      const narrow = window.matchMedia("(max-width: 800px)").matches;
+      const pad = narrow ? 40 : 76;
+      const w = Math.max(160, el.clientWidth - pad);
+      // On a phone the canvas grows with the spread, so only the width limits it.
+      const h = narrow ? Infinity : Math.max(100, el.clientHeight - pad);
+      const width = Math.min(w, h * aspect);
+      setFit({ w: Math.round(width), h: Math.round(width / aspect) });
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [aspect]);
+
+  function record(next: ReviewDoc, label: string) {
     history.current?.push(next);
+    setLabels((current) => [...current.slice(0, (history.current?.position ?? 1)), label].slice(-40));
+    setPosition(history.current?.position ?? 0);
+  }
+
+  function commit(next: ReviewDoc, label = TOOL_LABEL[tool]) {
+    record(next, label);
     setDoc(next);
-    setHistoryLabels((labels) => [...labels, tool].slice(-12));
     if (saveTimer.current) window.clearTimeout(saveTimer.current);
+    setSaveState("saving");
     saveTimer.current = window.setTimeout(() => persist(next, active), 350);
   }
 
@@ -144,52 +238,71 @@ export function ReviewStudio({
       crop_data: { x: photo.x, y: photo.y, width: 100 / (photo.scale || 100), height: 100 / (photo.scale || 100) },
       rotation: photo.rotate,
     });
+    setSaveState("saved");
   }
 
-  function patchPhoto(partial: Partial<PhotoEdit>) {
+  function travel(next: ReviewDoc | undefined) {
+    if (!next) return;
+    setDoc(next);
+    setPosition(history.current?.position ?? 0);
+    persist(next, active);
+  }
+
+  function patchPhoto(partial: Partial<PhotoEdit>, label?: string) {
     const photo = { ...(doc.photos[active] || defaultPhoto()), ...partial };
-    commit({ ...doc, photos: { ...doc.photos, [active]: photo } });
+    commit({ ...doc, photos: { ...doc.photos, [active]: photo } }, label);
   }
 
-  function patchFrame(partial: Partial<FrameEdit>) {
+  function patchFrame(partial: Partial<FrameEdit>, label = "Window") {
     const frame = doc.frames[active];
     if (!frame || frame.locked) return;
-    commit({ ...doc, frames: { ...doc.frames, [active]: { ...frame, ...partial } } });
+    commit({ ...doc, frames: { ...doc.frames, [active]: { ...frame, ...partial } } }, label);
   }
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
+      const target = event.target as HTMLElement | null;
+      const typing = target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT");
       const meta = event.metaKey || event.ctrlKey;
       if (meta && event.key.toLowerCase() === "z") {
         event.preventDefault();
-        const next = event.shiftKey ? history.current?.redo() : history.current?.undo();
-        if (next) setDoc(next);
+        travel(event.shiftKey ? history.current?.redo() : history.current?.undo());
+        return;
       }
-      if (event.key === "0" && !event.metaKey) setZoom(1);
-      const target = event.target as HTMLElement | null;
-      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) return;
+      if (typing) return;
+      if (event.key === "0" && meta) { event.preventDefault(); setZoom(1); }
+      if (event.key === "\\") setBefore((value) => !value);
+      const hit = TOOLS.find(([, , key]) => key.toLowerCase() === event.key.toLowerCase());
+      if (hit && !meta) setTool(hit[0]);
       if (!doc.frames[active] || doc.frames[active].locked) return;
-      const nudge = event.shiftKey ? 2 : 0.5;
-      if (event.key === "ArrowLeft") patchFrame({ x: doc.frames[active].x - nudge });
-      if (event.key === "ArrowRight") patchFrame({ x: doc.frames[active].x + nudge });
-      if (event.key === "ArrowUp") patchFrame({ y: doc.frames[active].y - nudge });
-      if (event.key === "ArrowDown") patchFrame({ y: doc.frames[active].y + nudge });
-      if (event.key === "[") patchFrame({ z: doc.frames[active].z - 1 });
-      if (event.key === "]") patchFrame({ z: doc.frames[active].z + 1 });
+      const step = event.shiftKey ? 2 : 0.5;
+      if (event.key === "ArrowLeft") patchFrame({ x: doc.frames[active].x - step }, "Nudge");
+      if (event.key === "ArrowRight") patchFrame({ x: doc.frames[active].x + step }, "Nudge");
+      if (event.key === "ArrowUp") patchFrame({ y: doc.frames[active].y - step }, "Nudge");
+      if (event.key === "ArrowDown") patchFrame({ y: doc.frames[active].y + step }, "Nudge");
+      if (event.key === "[") patchFrame({ z: doc.frames[active].z - 1 }, "Send backward");
+      if (event.key === "]") patchFrame({ z: doc.frames[active].z + 1 }, "Bring forward");
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  const ordered = useMemo(
-    () => Object.entries(doc.frames).sort((a, b) => a[1].z - b[1].z),
-    [doc.frames]
-  );
+  const ordered = useMemo(() => Object.entries(doc.frames).sort((a, b) => a[1].z - b[1].z), [doc.frames]);
   const photo = doc.photos[active] || defaultPhoto();
   const frame = doc.frames[active];
   const shown = before ? defaultPhoto() : photo;
-  const filter = cssFilter(shown);
   const ops = photoOps(shown, pixelSize[active]);
+  const activeSlot = slots.find((slot) => String(slot.id) === active);
+  const activeBrief = briefOf(activeSlot?.instructions);
+  const imageById = useMemo(() => new Map(images.map((img) => [img.id, img])), [images]);
+  const usedIds = useMemo(() => new Set((sheets || [{ id: 0, slots }]).flatMap((s) => s.slots.map((x) => x.image_id).filter(Boolean) as number[])), [sheets, slots]);
+
+  function clearanceFor(slot: SlotIn | undefined, look: PhotoEdit, item: FrameEdit | undefined) {
+    if (!slot?.image_id || !item) return null;
+    const slotAspect = (item.w * spreadW) / Math.max(0.01, item.h * spreadH);
+    return crownClearance(imageById.get(slot.image_id), slotAspect, look);
+  }
+  const activeClearance = clearanceFor(activeSlot, photo, frame);
 
   useEffect(() => {
     let cancel = false;
@@ -219,7 +332,11 @@ export function ReviewStudio({
   useEffect(() => {
     const image = proxy[active];
     const canvas = histogram.current;
-    if (!image || !canvas) return;
+    if (!canvas) return;
+    const plot = canvas.getContext("2d");
+    if (!plot) return;
+    plot.clearRect(0, 0, canvas.width, canvas.height);
+    if (!image) return;
     const picture = new Image();
     picture.onload = () => {
       const sample = document.createElement("canvas");
@@ -229,22 +346,27 @@ export function ReviewStudio({
       if (!context) return;
       context.drawImage(picture, 0, 0, 64, 64);
       const data = context.getImageData(0, 0, 64, 64).data;
-      const bins = new Array(32).fill(0);
+      const channels = [new Array(48).fill(0), new Array(48).fill(0), new Array(48).fill(0)];
       for (let i = 0; i < data.length; i += 4) {
-        const luma = (data[i] * 0.2126 + data[i + 1] * 0.7152 + data[i + 2] * 0.0722) / 255;
-        bins[Math.min(31, Math.floor(luma * 32))] += 1;
+        for (let c = 0; c < 3; c += 1) channels[c][Math.min(47, Math.floor((data[i + c] / 255) * 48))] += 1;
       }
-      const peak = Math.max(...bins, 1);
-      const plot = canvas.getContext("2d");
-      if (!plot) return;
+      const peak = Math.max(...channels.flat(), 1);
       plot.clearRect(0, 0, canvas.width, canvas.height);
-      plot.fillStyle = "#F6B93B";
-      bins.forEach((count, index) => {
-        const height = (count / peak) * canvas.height;
-        plot.fillRect(index * (canvas.width / 32), canvas.height - height, canvas.width / 32 - 1, height);
+      plot.globalCompositeOperation = "screen";
+      ["rgba(226,70,47,.75)", "rgba(93,187,142,.75)", "rgba(127,182,232,.75)"].forEach((color, c) => {
+        plot.fillStyle = color;
+        plot.beginPath();
+        plot.moveTo(0, canvas.height);
+        channels[c].forEach((count, index) => {
+          plot.lineTo((index / 47) * canvas.width, canvas.height - (count / peak) * (canvas.height - 4));
+        });
+        plot.lineTo(canvas.width, canvas.height);
+        plot.closePath();
+        plot.fill();
       });
+      plot.globalCompositeOperation = "source-over";
     };
-    picture.src = image;
+    picture.src = rendered[active] || image;
   }, [proxy, active, rendered]);
 
   useEffect(() => {
@@ -257,344 +379,523 @@ export function ReviewStudio({
       }).catch(() => undefined);
     }, 200);
     return () => window.clearTimeout(handle);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, albumId, before, proxyFile, JSON.stringify(ops)]);
 
+  function guidesFor(axis: "x" | "y", size: number) {
+    const lines = axis === "x" ? [0, 50 - size / 2, 100 - size, 50, 50 - size, 33.333 - size / 2, 66.667 - size / 2] : [0, 50 - size / 2, 100 - size];
+    for (const [id, other] of Object.entries(doc.frames)) {
+      if (id === active) continue;
+      if (axis === "x") lines.push(other.x, other.x + other.w, other.x - size, other.x + other.w - size);
+      else lines.push(other.y, other.y + other.h, other.y - size, other.y + other.h - size);
+    }
+    return lines;
+  }
+
   function onSheetPointer(event: React.PointerEvent<HTMLButtonElement>) {
-    if (!frame || frame.locked) return;
-    const bounds = event.currentTarget.getBoundingClientRect();
+    if (!frame || frame.locked || event.button !== 0) return;
+    const bounds = (event.currentTarget.parentElement as HTMLElement).getBoundingClientRect();
     const startX = event.clientX;
     const startY = event.clientY;
     const origin = { ...frame };
     const photoOrigin = { ...photo };
+    let moved = false;
     function move(ev: PointerEvent) {
       const dx = ((ev.clientX - startX) / bounds.width) * 100;
       const dy = ((ev.clientY - startY) / bounds.height) * 100;
+      if (Math.abs(dx) + Math.abs(dy) > 0.2) moved = true;
       if (tool === "frame") {
-        const x = snap(origin.x + dx, [0, 50 - origin.w / 2, 100 - origin.w]).value;
-        const y = snap(origin.y + dy, [0, 50 - origin.h / 2, 100 - origin.h]).value;
-        setGuide(x === origin.x + dx ? null : x);
-        setDoc((current) => ({ ...current, frames: { ...current.frames, [active]: { ...origin, x, y } } }));
-      } else {
+        const sx = snapOn ? snap(origin.x + dx, guidesFor("x", origin.w)) : { value: origin.x + dx, guide: null };
+        const sy = snapOn ? snap(origin.y + dy, guidesFor("y", origin.h)) : { value: origin.y + dy, guide: null };
+        setGuide({ x: sx.guide == null ? null : sx.value, y: sy.guide == null ? null : sy.value });
+        setDoc((current) => ({ ...current, frames: { ...current.frames, [active]: { ...origin, x: sx.value, y: sy.value } } }));
+      } else if (tool === "move") {
         setDoc((current) => ({
           ...current,
-          photos: { ...current.photos, [active]: { ...photoOrigin, x: photoOrigin.x + dx, y: photoOrigin.y + dy } },
+          photos: { ...current.photos, [active]: { ...photoOrigin, x: photoOrigin.x + dx * 1.2, y: photoOrigin.y + dy * 1.2 } },
         }));
       }
     }
     function up() {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
+      setGuide({ x: null, y: null });
+      if (!moved) return;
       setDoc((current) => {
-        history.current?.push(current);
+        record(current, tool === "frame" ? "Move window" : "Reposition photo");
         persist(current, active);
         return current;
       });
-      setGuide(null);
     }
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
+    if (tool === "frame" || tool === "move") {
+      window.addEventListener("pointermove", move);
+      window.addEventListener("pointerup", up);
+    }
   }
 
-  function slider(label: string, key: keyof PhotoEdit, min: number, max: number, step = 0.01) {
+  function slider(label: string, key: keyof PhotoEdit, min: number, max: number, step = 0.01, neutral?: number) {
+    const value = Number(photo[key]);
+    const base = neutral ?? Number(defaultPhoto()[key]);
+    const pct = ((value - min) / (max - min)) * 100;
+    const basePct = ((base - min) / (max - min)) * 100;
+    const shownValue = Math.abs(max - min) <= 4 ? (value - base).toFixed(2) : String(Math.round(value - base));
     return (
-      <label className="review-slider">
-        {label}
+      <label className="rs-slider" onDoubleClick={() => patchPhoto({ [key]: base } as Partial<PhotoEdit>, `Reset ${label.toLowerCase()}`)}>
+        <span className="rs-slider-head"><span>{label}</span><b className={value !== base ? "on" : ""}>{value === base ? "0" : Number(shownValue) > 0 ? `+${shownValue}` : shownValue}</b></span>
         <input
           aria-label={label}
           type="range"
           min={min}
           max={max}
           step={step}
-          value={Number(photo[key])}
-          onChange={(e) => patchPhoto({ [key]: Number(e.target.value) } as Partial<PhotoEdit>)}
+          value={value}
+          style={{ ["--a" as string]: `${Math.min(pct, basePct)}%`, ["--b" as string]: `${Math.max(pct, basePct)}%` }}
+          onChange={(e) => setDoc({ ...doc, photos: { ...doc.photos, [active]: { ...photo, [key]: Number(e.target.value) } } })}
+          onPointerUp={(e) => patchPhoto({ [key]: Number((e.target as HTMLInputElement).value) } as Partial<PhotoEdit>, label)}
+          onKeyUp={(e) => patchPhoto({ [key]: Number((e.target as HTMLInputElement).value) } as Partial<PhotoEdit>, label)}
+        />
+      </label>
+    );
+  }
+
+  function frameSlider(label: string, key: keyof FrameEdit, min: number, max: number, step = 1) {
+    if (!frame) return null;
+    const value = Number(frame[key]);
+    const pct = ((value - min) / (max - min)) * 100;
+    return (
+      <label className="rs-slider">
+        <span className="rs-slider-head"><span>{label}</span><b>{step < 1 ? value.toFixed(2) : Math.round(value)}</b></span>
+        <input
+          aria-label={label}
+          type="range"
+          min={min}
+          max={max}
+          step={step}
+          value={value}
+          disabled={frame.locked}
+          style={{ ["--a" as string]: "0%", ["--b" as string]: `${pct}%` }}
+          onChange={(e) => patchFrame({ [key]: Number(e.target.value) } as Partial<FrameEdit>, label)}
         />
       </label>
     );
   }
 
   const film = sheets?.length ? sheets : [{ id: 0, slots }];
+  const filledHere = slots.filter((slot) => slot.preview_url).length;
+  const state = activeSlot ? slotState(activeSlot) : "empty";
+  const people = activeBrief.must_include_roles || [];
+  const ticksX = Array.from({ length: spreadW + 1 }, (_, i) => i);
+  const ticksY = Array.from({ length: spreadH + 1 }, (_, i) => i);
+  const width = Math.round(fit.w * zoom);
+  const height = Math.round(fit.h * zoom);
 
   return (
-    <div className="review desk" data-testid="review-studio">
-      <aside className="desk-film" aria-label="Spreads">
-        <p className="desk-kicker">Spreads</p>
-        {film.map((sheet, index) => {
-          const thumb = sheet.slots.map((slot) => proxy[String(slot.id)] || (slot.preview_url ? mediaUrl(slot.preview_url) : "")).find(Boolean);
-          return (
-            <button
-              key={sheet.id || index}
-              type="button"
-              className={`desk-page ${index === sheetIndex ? "on" : ""}`}
-              onClick={() => onPickSheet?.(index)}
-            >
-              <span className="desk-mini">
-                {thumb ? <img src={thumb} alt="" /> : <i />}
-                <b />
-              </span>
-              <em>{String(index + 1).padStart(2, "0")}</em>
+    <div className="rs" data-testid="review-studio">
+      <div className="rs-top" role="toolbar" aria-label="Editor tools">
+        <div className="rs-tools">
+          {TOOLS.map(([id, label, key]) => (
+            <button key={id} type="button" className={tool === id ? "on" : ""} data-testid={`tool-${id}`} title={`${label} (${key})`} onClick={() => { setTool(id); setPanel("adjust"); }}>
+              <Icon name={id} /><span>{label}</span>
             </button>
-          );
-        })}
-      </aside>
-      <div className="desk-stage">
-      <div className="review-tools" role="toolbar" aria-label="Review tools">
-        {TOOLS.map(([id, label]) => (
-          <button key={id} type="button" className={tool === id ? "on" : ""} data-testid={`tool-${id}`} onClick={() => setTool(id)}>{label}</button>
-        ))}
-        <button type="button" data-testid="tool-undo" onClick={() => { const next = history.current?.undo(); if (next) setDoc(next); }}>Undo</button>
-        <button type="button" data-testid="tool-redo" onClick={() => { const next = history.current?.redo(); if (next) setDoc(next); }}>Redo</button>
-        <button type="button" data-testid="tool-before" className={before ? "on" : ""} onClick={() => setBefore((value) => !value)}>{before ? "After" : "Before"}</button>
-        <ol className="review-history" data-testid="history-list">
-          {historyLabels.map((label, index) => <li key={`${label}-${index}`}>{label}</li>)}
-        </ol>
+          ))}
+        </div>
+        <span className="rs-sep" />
+        <div className="rs-hist">
+          <button type="button" data-testid="tool-undo" title="Undo (Ctrl Z)" aria-label="Undo" disabled={position === 0} onClick={() => travel(history.current?.undo())}><Icon name="undo" /></button>
+          <button type="button" data-testid="tool-redo" title="Redo (Ctrl Shift Z)" aria-label="Redo" disabled={position >= labels.length - 1} onClick={() => travel(history.current?.redo())}><Icon name="redo" /></button>
+        </div>
+        <div className="rs-seg" role="group" aria-label="Compare">
+          <button type="button" data-testid="tool-before" className={before ? "on" : ""} onClick={() => setBefore(true)}>Before</button>
+          <button type="button" className={!before ? "on" : ""} onClick={() => setBefore(false)}>After</button>
+        </div>
+        <span className={`rs-save ${saveState}`} data-testid="save-state">
+          <i />{saveState === "saving" ? "Saving" : saveState === "saved" ? "Saved" : `${filledHere} of ${slots.length} windows filled`}
+        </span>
       </div>
-      <div className="table-scene">
-      <div
-        className="review-stage"
-        data-testid="review-stage"
-        onWheel={(event) => {
-          event.preventDefault();
-          setZoom((value) => Math.min(3, Math.max(0.4, value + (event.deltaY < 0 ? 0.08 : -0.08))));
-        }}
-      >
-        <div className="rulers" aria-hidden="true"><span className="ruler-x" /><span className="ruler-y" /></div>
-        <div className="review-spread" style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`, background: doc.background.gradient || doc.background.color, opacity: doc.background.opacity, filter: doc.background.blur ? `blur(${doc.background.blur}px)` : undefined }}>
-          <i className="paper-fold" aria-hidden="true" />
-          {doc.background.texture ? <div className="review-texture" /> : null}
-          {guide != null ? <div className="review-guide" style={{ left: `${guide}%` }} /> : null}
-          {ordered.map(([id, item]) => {
-            const stored = slots.find((slot) => String(slot.id) === id)?.preview_url;
-            const image = rendered[id] || proxy[id] || (stored ? mediaUrl(stored) : "");
-            const look = id === active && !before ? photo : (doc.photos[id] || defaultPhoto());
+
+      <aside className="rs-film" aria-label="Spreads">
+        <p className="rs-label">Spreads <b>{film.length}</b></p>
+        <div className="rs-film-list">
+          {film.map((sheet, index) => {
+            const filled = sheet.slots.filter((slot) => slot.preview_url).length;
             return (
-              <button
-                key={id}
-                type="button"
-                className={`review-slot ${id === active ? "on" : ""}`}
-                data-testid="review-slot"
-                style={{
-                  left: `${item.x}%`, top: `${item.y}%`, width: `${item.w}%`, height: `${item.h}%`,
-                  zIndex: item.z, opacity: item.opacity, borderRadius: item.radius,
-                  border: item.stroke ? `${item.stroke}px solid ${item.strokeColor}` : undefined,
-                  boxShadow: item.shadow ? `0 ${item.shadow}px ${item.shadow * 2}px rgba(0,0,0,.45)` : undefined,
-                  mixBlendMode: item.blend as React.CSSProperties["mixBlendMode"],
-                  transform: `rotate(${item.rotate}deg)`,
-                }}
-                onPointerDown={id === active && tool !== "fix" ? onSheetPointer : undefined}
-                onClick={(event) => {
-                  const next = event.shiftKey ? Array.from(new Set([...selected, id])) : [id];
-                  setSelected(next);
-                  setActive(id);
-                  if (tool !== "fix" || id !== active) return;
-                  const bounds = (event.currentTarget as HTMLButtonElement).getBoundingClientRect();
-                  const x = ((event.clientX - bounds.left) / bounds.width) * 100;
-                  const y = ((event.clientY - bounds.top) / bounds.height) * 100;
-                  patchPhoto(addHeal(photo, { x, y, r: 18, kind: brush }));
-                }}
-              >
-                {image ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={image}
-                    alt=""
-                    draggable={false}
-                    style={{
-                      filter: rendered[id] ? undefined : id === active ? filter : cssFilter(look),
-                      transform: `translate(${look.x}%, ${look.y}%) scale(${(look.flipX ? -1 : 1) * look.scale / 100}, ${(look.flipY ? -1 : 1) * look.scale / 100}) rotate(${look.rotate}deg)`,
-                    }}
-                  />
-                ) : <span>{slots.find((slot) => String(slot.id) === id)?.slot_id_in_layout}</span>}
-                {look.vignette > 0 ? <i className="review-vignette" style={{ opacity: look.vignette }} /> : null}
-                {look.grain > 0 ? <i className="review-grain" style={{ opacity: Math.min(0.55, look.grain) }} /> : null}
-                {doc.notes[id] ? <em className="edit-badge">Notes</em> : null}
-                {look.heal.map((dab, index) => (
-                  <i key={`${dab.x}-${index}`} className="review-heal" style={{ left: `${dab.x}%`, top: `${dab.y}%`, width: dab.r * 2, height: dab.r * 2 }} />
-                ))}
+              <button key={sheet.id || index} type="button" className={`rs-page ${index === sheetIndex ? "on" : ""}`} onClick={() => onPickSheet?.(index)} aria-label={`Spread ${index + 1}`}>
+                <span className="rs-mini" style={{ aspectRatio: `${spreadW}/${spreadH}` }}>
+                  {sheet.slots.map((slot) => (
+                    <span key={slot.id} className={slot.preview_url ? "f" : "e"} style={{ left: `${slot.x_pct || 0}%`, top: `${slot.y_pct || 0}%`, width: `${slot.width_pct || 0}%`, height: `${slot.height_pct || 0}%` }}>
+                      {slot.preview_url ? <img src={proxy[String(slot.id)] || mediaUrl(slot.preview_url)} alt="" /> : null}
+                    </span>
+                  ))}
+                  <b />
+                </span>
+                <em>{String(index + 1).padStart(2, "0")}<small className={filled === sheet.slots.length ? "ok" : filled ? "part" : "none"}>{filled}/{sheet.slots.length}</small></em>
               </button>
             );
           })}
-          {doc.texts.map((text) => (
-            <div key={text.id} className="review-text" style={{ left: `${text.x}%`, top: `${text.y}%`, fontSize: text.size }}>{text.text}</div>
+        </div>
+      </aside>
+
+      <div className="rs-stage">
+        <div className="rs-canvas" ref={canvasRef} data-testid="review-stage" onWheel={(event) => {
+          if (!(event.ctrlKey || event.metaKey)) return;
+          event.preventDefault();
+          setZoom((value) => Math.min(4, Math.max(0.25, +(value * (event.deltaY < 0 ? 1.1 : 0.9)).toFixed(3))));
+        }}>
+          <div className="rs-board" style={{ width, height }}>
+            <div className="rs-ruler x" aria-hidden="true">
+              {ticksX.map((i) => <span key={i} style={{ left: `${(i / spreadW) * 100}%` }} className={i % 2 === 0 ? "maj" : ""}>{i % 2 === 0 ? <em>{i}</em> : null}</span>)}
+              {guide.x != null ? <i style={{ left: `${guide.x}%` }} /> : null}
+            </div>
+            <div className="rs-ruler y" aria-hidden="true">
+              {ticksY.map((i) => <span key={i} style={{ top: `${(i / spreadH) * 100}%` }} className={i % 2 === 0 ? "maj" : ""}>{i % 2 === 0 ? <em>{i}</em> : null}</span>)}
+              {guide.y != null ? <i style={{ top: `${guide.y}%` }} /> : null}
+            </div>
+            <div
+              className="rs-spread"
+              style={{ background: doc.background.gradient || doc.background.color, opacity: doc.background.opacity }}
+            >
+              {doc.background.blur ? <div className="rs-ground-blur" style={{ backdropFilter: `blur(${doc.background.blur}px)` }} /> : null}
+              {doc.background.texture ? <div className="review-texture" /> : null}
+              {showGuides ? (
+                <div className="rs-guides" aria-hidden="true">
+                  <i className="v" style={{ left: "33.333%" }} /><i className="v" style={{ left: "66.667%" }} />
+                  <i className="h" style={{ top: "33.333%" }} /><i className="h" style={{ top: "66.667%" }} />
+                  <i className="safe" />
+                </div>
+              ) : null}
+              {guide.x != null ? <div className="rs-snapline v" style={{ left: `${guide.x}%` }} /> : null}
+              {guide.y != null ? <div className="rs-snapline h" style={{ top: `${guide.y}%` }} /> : null}
+              {ordered.map(([id, item]) => {
+                const slot = slots.find((s) => String(s.id) === id);
+                const image = slot?.preview_url ? rendered[id] || proxy[id] || mediaUrl(slot.preview_url) : "";
+                const look = id === active ? shown : before ? defaultPhoto() : doc.photos[id] || defaultPhoto();
+                const brief = briefOf(slot?.instructions);
+                const st = slot ? slotState(slot) : "empty";
+                const clearance = clearanceFor(slot, look, item);
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    className={`rs-slot ${id === active ? "on" : ""} ${selected.includes(id) && id !== active ? "sel" : ""} ${image ? "" : "hole"} tool-${tool}`}
+                    data-testid="review-slot"
+                    aria-label={slot ? slotTitle(slot.slot_id_in_layout, brief) : "Window"}
+                    style={{
+                      left: `${item.x}%`, top: `${item.y}%`, width: `${item.w}%`, height: `${item.h}%`,
+                      zIndex: item.z + 1, opacity: item.opacity, borderRadius: item.radius,
+                      border: item.stroke ? `${item.stroke}px solid ${item.strokeColor}` : undefined,
+                      boxShadow: item.shadow ? `0 ${item.shadow}px ${item.shadow * 2}px rgba(0,0,0,.45)` : undefined,
+                      mixBlendMode: item.blend as React.CSSProperties["mixBlendMode"],
+                      transform: `rotate(${item.rotate}deg)`,
+                    }}
+                    onPointerDown={id === active ? onSheetPointer : undefined}
+                    onClick={(event) => {
+                      const next = event.shiftKey ? Array.from(new Set([...selected, id])) : [id];
+                      setSelected(next);
+                      if (id !== active) { setActive(id); return; }
+                      if (tool !== "fix" || !image) return;
+                      const bounds = (event.currentTarget as HTMLButtonElement).getBoundingClientRect();
+                      const x = ((event.clientX - bounds.left) / bounds.width) * 100;
+                      const y = ((event.clientY - bounds.top) / bounds.height) * 100;
+                      patchPhoto(addHeal(photo, { x, y, r: 18, kind: brush }), brush === "spot" ? "Spot heal" : brush === "clone" ? "Clone" : "Heal");
+                    }}
+                  >
+                    {image ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={image}
+                        alt=""
+                        draggable={false}
+                        style={{
+                          filter: rendered[id] && !before ? undefined : cssFilter(look),
+                          transform: `translate(${look.x}%, ${look.y}%) scale(${(look.flipX ? -1 : 1) * look.scale / 100}, ${(look.flipY ? -1 : 1) * look.scale / 100}) rotate(${look.rotate}deg)`,
+                        }}
+                      />
+                    ) : (
+                      <span className="rs-hole">
+                        <b>{slot ? slotTitle(slot.slot_id_in_layout, brief) : "Window"}</b>
+                        <small>{st === "review" ? "Needs a photo" : "Empty"}{brief.must_include_roles?.length ? ` · ${brief.must_include_roles.map(roleName).join(", ")}` : ""}</small>
+                      </span>
+                    )}
+                    {look.vignette > 0 ? <i className="review-vignette" style={{ opacity: look.vignette }} /> : null}
+                    {look.grain > 0 ? <i className="review-grain" style={{ opacity: Math.min(0.55, look.grain) }} /> : null}
+                    {doc.notes[id] ? <em className="rs-badge notes">Treatment</em> : null}
+                    {clearance != null && clearance < CROWN_MIN ? <em className="rs-badge warn" data-testid="crown-warning" title="The crop leaves too little room above the head.">Head tight</em> : null}
+                    {look.heal.map((dab, index) => (
+                      <i key={`${dab.x}-${index}`} className="review-heal" style={{ left: `${dab.x}%`, top: `${dab.y}%`, width: dab.r * 2, height: dab.r * 2 }} />
+                    ))}
+                  </button>
+                );
+              })}
+              <i className="paper-fold" aria-hidden="true" />
+              {doc.texts.map((text) => (
+                <div key={text.id} className="review-text" style={{ left: `${text.x}%`, top: `${text.y}%`, fontSize: text.size }}>{text.text}</div>
+              ))}
+              {before ? <span className="rs-before-tag">Before</span> : null}
+            </div>
+          </div>
+        </div>
+        <div className="rs-bar" aria-label="Canvas">
+          <div className="rs-zoom">
+            <button type="button" aria-label="Zoom out" onClick={() => setZoom((value) => Math.max(0.25, +(value / 1.2).toFixed(3)))}><Icon name="minus" /></button>
+            <button type="button" className="rs-pct" title="Fit (Ctrl 0)" onClick={() => setZoom(1)}>{Math.round(zoom * 100)}%</button>
+            <button type="button" aria-label="Zoom in" onClick={() => setZoom((value) => Math.min(4, +(value * 1.2).toFixed(3)))}><Icon name="plus" /></button>
+            <button type="button" className={zoom === 1 ? "on" : ""} title="Fit the spread" onClick={() => setZoom(1)}><Icon name="fit" /><span>Fit</span></button>
+          </div>
+          <span className="rs-sep" />
+          <button type="button" className={`rs-toggle ${showGuides ? "on" : ""}`} onClick={() => setShowGuides((v) => !v)}><Icon name="guides" /><span>Guides</span></button>
+          <button type="button" className={`rs-toggle ${snapOn ? "on" : ""}`} onClick={() => setSnapOn((v) => !v)}><Icon name="snap" /><span>Snap</span></button>
+          <span className="rs-grow" />
+          <span className="rs-spec">{spreadW} × {spreadH} in · 300 dpi · 16-bit</span>
+          <span className="rs-spec strong">Spread {String(sheetIndex + 1).padStart(2, "0")} / {String(film.length).padStart(2, "0")}</span>
+        </div>
+      </div>
+
+      <aside className="rs-inspector" data-testid="review-panel">
+        {activeSlot ? (
+          <section className="rs-card">
+            <div className="rs-card-top">
+              <span className="rs-label">{slotChapter(activeBrief, activeSlot.slot_id_in_layout) || "Window"}</span>
+              <span className={`rs-state ${state}`}>{state === "placed" ? "Placed" : state === "review" ? "Needs review" : "Empty"}</span>
+            </div>
+            <h3>{slotTitle(activeSlot.slot_id_in_layout, activeBrief)}</h3>
+            <div className="rs-people">
+              {people.length ? people.map((role) => <span key={role} className="rs-pill req">{roleName(role)} · Required</span>) : <span className="rs-pill">Anyone from the event</span>}
+              {(activeBrief.optional_roles || []).map((role) => <span key={role} className="rs-pill">{roleName(role)} · Optional</span>)}
+              {activeBrief.min_faces ? <span className="rs-pill">{activeBrief.min_faces === activeBrief.max_faces ? activeBrief.min_faces : `${activeBrief.min_faces}–${activeBrief.max_faces}`} people</span> : null}
+            </div>
+            {state !== "placed" ? <p className="rs-why">{whyNotPlaced(activeBrief)}</p> : null}
+            {activeSlot.preview_url ? (
+              <p className={`rs-crown ${activeClearance == null ? "" : activeClearance < CROWN_MIN ? "bad" : "ok"}`}>
+                <Icon name="warn" />
+                {activeClearance == null
+                  ? "Head room is not measured for this photo yet."
+                  : activeClearance < CROWN_MIN
+                    ? "The crop cuts too close to the head. Move the photo down or zoom out."
+                    : "Head room above every face is clear."}
+              </p>
+            ) : null}
+          </section>
+        ) : null}
+
+        <div className="rs-tabs" role="tablist">
+          {PANELS.map(([id, label]) => (
+            <button key={id} type="button" role="tab" aria-selected={panel === id} className={panel === id ? "on" : ""} onClick={() => setPanel(id)}>{label}</button>
           ))}
         </div>
-        <div className="review-zoom">
-          <button type="button" aria-label="Zoom out" onClick={() => setZoom((value) => Math.max(0.4, value - 0.1))}>−</button>
-          <span>{Math.round(zoom * 100)}%</span>
-          <button type="button" aria-label="Zoom in" onClick={() => setZoom((value) => Math.min(3, value + 0.1))}>+</button>
-          <button type="button" aria-label="Pan left" onClick={() => setPan((value) => ({ ...value, x: value.x - 20 }))}>Pan</button>
-        </div>
-      </div>
-      </div>
-      </div>
-      <aside className="review-panel desk-inspector" data-testid="review-panel">
-        {(
-          <section className={tool === "move" ? "on" : ""}>
-            <h3>Transform</h3>
-            {slider("Move X", "x", -40, 40, 1)}
-            {slider("Move Y", "y", -40, 40, 1)}
+
+        {panel === "adjust" && tool === "move" ? (
+          <section>
+            <h4>Photo in window</h4>
+            {slider("Horizontal", "x", -40, 40, 1)}
+            {slider("Vertical", "y", -40, 40, 1)}
             {slider("Scale", "scale", 50, 180, 1)}
-            {slider("Rotate", "rotate", -180, 180, 1)}
-            <div className="rule-picks">
-              <button type="button" data-testid="flip-x" className={photo.flipX ? "on" : ""} onClick={() => patchPhoto({ flipX: !photo.flipX })}>Flip horizontal</button>
-              <button type="button" data-testid="flip-y" className={photo.flipY ? "on" : ""} onClick={() => patchPhoto({ flipY: !photo.flipY })}>Flip vertical</button>
+            {slider("Straighten", "rotate", -45, 45, 0.5)}
+            <div className="rs-picks">
+              <button type="button" data-testid="flip-x" className={photo.flipX ? "on" : ""} onClick={() => patchPhoto({ flipX: !photo.flipX }, "Flip horizontal")}>Flip horizontal</button>
+              <button type="button" data-testid="flip-y" className={photo.flipY ? "on" : ""} onClick={() => patchPhoto({ flipY: !photo.flipY }, "Flip vertical")}>Flip vertical</button>
+              <button type="button" onClick={() => patchPhoto({ x: 0, y: 0, scale: 100, rotate: 0 }, "Reset position")}>Reset position</button>
             </div>
+            <p className="rs-hint">Drag inside the window to reposition the photo.</p>
           </section>
-        )}
-        {(
-          <section className={tool === "tone" ? "on" : ""}>
-            <h3>Light</h3>
-            <canvas ref={histogram} data-testid="histogram" width={220} height={64} className="review-histogram" />
+        ) : null}
+        {panel === "adjust" && tool === "tone" ? (
+          <section>
+            <h4>Light</h4>
+            <canvas ref={histogram} data-testid="histogram" width={260} height={72} className="rs-histogram" />
             {slider("Exposure", "exposure", -1, 1)}
             {slider("Contrast", "contrast", 0.5, 1.8)}
             {slider("Highlights", "highlights", -1, 1)}
             {slider("Shadows", "shadows", -1, 1)}
-            {slider("White balance", "temperature", -100, 100, 1)}
+            <h4>White balance</h4>
+            {slider("Temperature", "temperature", -100, 100, 1)}
             {slider("Tint", "tint", -100, 100, 1)}
+            <p className="rs-hint">Double-click a slider to reset it.</p>
           </section>
-        )}
-        {(
-          <section className={tool === "color" ? "on" : ""}>
-            <h3>Colour</h3>
-            <svg data-testid="curves" viewBox="0 0 100 100" className="review-curves">
-              <polyline points={`0,100 50,${100 - photo.curvesMid * 50} 100,0`} fill="none" stroke="#F6B93B" strokeWidth="3" />
-            </svg>
-            {slider("Saturation", "saturation", 0, 2)}
+        ) : null}
+        {panel === "adjust" && tool === "color" ? (
+          <section>
+            <h4>Presence</h4>
             {slider("Vibrance", "vibrance", -1, 1)}
-            <h3>Tone curve</h3>
-            {slider("Curves mid", "curvesMid", 0.6, 1.6)}
-            {slider("Levels black", "levelsBlack", 0, 0.4)}
-            {slider("Levels white", "levelsWhite", 0.6, 1)}
+            {slider("Saturation", "saturation", 0, 2)}
+            <h4>Tone curve</h4>
+            <svg data-testid="curves" viewBox="0 0 100 100" className="rs-curves" preserveAspectRatio="none">
+              <path d="M0 75H100M0 50H100M0 25H100M25 0V100M50 0V100M75 0V100" stroke="rgba(243,238,230,.08)" />
+              <path d={`M0 ${100 - photo.levelsBlack * 100} Q50 ${100 - photo.curvesMid * 50} 100 ${100 - photo.levelsWhite * 100}`} fill="none" stroke="#F6B93B" strokeWidth="1.6" vectorEffect="non-scaling-stroke" />
+            </svg>
+            {slider("Midtones", "curvesMid", 0.6, 1.6)}
+            {slider("Blacks", "levelsBlack", 0, 0.4, 0.01, 0)}
+            {slider("Whites", "levelsWhite", 0.6, 1, 0.01, 1)}
             {slider("Gamma", "levelsGamma", 0.6, 1.6)}
+            <h4>Colour mix</h4>
             {slider("Hue", "hue", -180, 180, 1)}
-            {slider("HSL saturation", "hslSat", 0, 2)}
-            {slider("Lightness", "lightness", -0.5, 0.5)}
-            <div className="rule-picks">
+            {slider("Colour saturation", "hslSat", 0, 2)}
+            {slider("Luminance", "lightness", -0.5, 0.5)}
+            <h4>Looks</h4>
+            <div className="rs-looks">
               {([
                 ["bw", "B&W"],
-                ["grayscale", "Grayscale"],
+                ["matte", "Matte"],
+                ["grayscale", "Grey"],
                 ["sepia", "Sepia"],
                 ["duotone", "Duotone"],
                 ["warm", "Warm"],
                 ["cool", "Cool"],
               ] as const).map(([key, label]) => (
-                <button key={key} type="button" data-testid={`look-${key}`} className={photo[key] ? "on" : ""} onClick={() => patchPhoto({ [key]: !photo[key] })}>{label}</button>
+                <button key={key} type="button" data-testid={`look-${key}`} className={photo[key] ? "on" : ""} onClick={() => patchPhoto({ [key]: !photo[key] }, label)}>
+                  <span className="sw" style={{ filter: cssFilter({ ...defaultPhoto(), [key]: true }), backgroundImage: proxy[active] ? `url(${proxy[active]})` : undefined }} />
+                  {label}
+                </button>
               ))}
-            </div>
-          </section>
-        )}
-        {(
-          <section>
-            <h3>Black and white</h3>
-            <div className="rule-picks">
-              <button type="button" className={photo.matte ? "on" : ""} onClick={() => patchPhoto({ matte: !photo.matte })}>Matte</button>
-              <button type="button" className={photo.bw ? "on" : ""} onClick={() => patchPhoto({ bw: !photo.bw })}>Black and white</button>
             </div>
             {slider("Grain", "grain", 0, 1)}
             {slider("Vignette", "vignette", 0, 1)}
           </section>
-        )}
-        {(
-          <section className={tool === "fix" ? "on" : ""}>
-            <h3>Retouch</h3>
-            <div className="rule-picks">
-              {(["heal", "clone", "spot"] as const).map((mode) => (
-                <button key={mode} type="button" data-testid={`brush-${mode}`} className={brush === mode ? "on" : ""} onClick={() => setBrush(mode)}>{mode}</button>
+        ) : null}
+        {panel === "adjust" && tool === "fix" ? (
+          <section>
+            <h4>Retouch brush</h4>
+            <div className="rs-seg wide">
+              {(["spot", "heal", "clone"] as const).map((mode) => (
+                <button key={mode} type="button" data-testid={`brush-${mode}`} className={brush === mode ? "on" : ""} onClick={() => setBrush(mode)}>{mode === "spot" ? "Spot heal" : mode === "heal" ? "Heal" : "Clone"}</button>
               ))}
             </div>
+            <p className="rs-hint">Click on the photo to place a {brush === "spot" ? "spot heal" : brush}. {photo.heal.length ? `${photo.heal.length} on this photo.` : ""}</p>
+            <h4>Detail</h4>
             {slider("Sharpen", "sharpen", 0, 1)}
-            {slider("Denoise", "denoise", 0, 1)}
-            {slider("Blur", "blur", 0, 8, 0.1)}
-            <button
-              type="button"
-              data-testid="spot-heal"
-              onClick={() => patchPhoto(addHeal(photo, { x: 30 + photo.heal.length * 8, y: 40, r: 8 }))}
-            >
-              Spot heal
-            </button>
-            <p className="muted">{photo.heal.length} heal dabs on this photo.</p>
-            <label className="btn">
-              Load proxy
-              <input
-                data-testid="load-proxy"
-                type="file"
-                accept="image/*"
-                hidden
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (!file) return;
-                  setProxyFile((current) => ({ ...current, [active]: file }));
-                  setProxy((current) => ({ ...current, [active]: URL.createObjectURL(file) }));
-                }}
-              />
-            </label>
-            <button type="button" data-testid="reset-photo" onClick={() => patchPhoto(defaultPhoto())}>Reset photo</button>
-          </section>
-        )}
-        {frame ? (
-          <section className={tool === "frame" ? "on" : ""}>
-            <h3>Crop</h3>
-            <label className="review-slider">Width <input aria-label="Slot width" type="range" min={5} max={90} value={frame.w} onChange={(e) => patchFrame({ w: Number(e.target.value) })} /></label>
-            <label className="review-slider">Height <input aria-label="Slot height" type="range" min={5} max={90} value={frame.h} onChange={(e) => patchFrame({ h: Number(e.target.value) })} /></label>
-            <h3>Frame</h3>
-            <label className="review-slider">Corners <input aria-label="Corner radius" type="range" min={0} max={40} value={frame.radius} onChange={(e) => patchFrame({ radius: Number(e.target.value) })} /></label>
-            <label className="review-slider">Stroke <input aria-label="Stroke" type="range" min={0} max={12} value={frame.stroke} onChange={(e) => patchFrame({ stroke: Number(e.target.value) })} /></label>
-            <label className="review-slider">Shadow <input aria-label="Shadow" type="range" min={0} max={24} value={frame.shadow} onChange={(e) => patchFrame({ shadow: Number(e.target.value) })} /></label>
-            <label className="review-slider">Opacity <input aria-label="Opacity" type="range" min={0.2} max={1} step={0.05} value={frame.opacity} onChange={(e) => patchFrame({ opacity: Number(e.target.value) })} /></label>
-            <label className="review-slider">Slot rotate <input aria-label="Slot rotate" type="range" min={-30} max={30} value={frame.rotate} onChange={(e) => patchFrame({ rotate: Number(e.target.value) })} /></label>
-            <div className="rule-picks">
-              {["normal", "multiply", "screen", "overlay"].map((mode) => (
-                <button key={mode} type="button" className={frame.blend === mode ? "on" : ""} onClick={() => patchFrame({ blend: mode })}>{mode}</button>
-              ))}
-              <button type="button" data-testid="slot-lock" className={frame.locked ? "on" : ""} onClick={() => commit({ ...doc, frames: { ...doc.frames, [active]: { ...frame, locked: !frame.locked } } })}>{frame.locked ? "Unlock" : "Lock"}</button>
-              <button type="button" data-testid="align-left" onClick={() => commit({ ...doc, frames: alignFrames(doc.frames, selected, "left") })}>Align left</button>
-              <button type="button" data-testid="distribute-x" onClick={() => commit({ ...doc, frames: distributeFrames(doc.frames, selected, "x") })}>Distribute</button>
-              <button type="button" data-testid="swap-slots" onClick={() => {
-                const other = selected.find((id) => id !== active);
-                if (!other) return;
-                commit({
-                  ...doc,
-                  photos: { ...doc.photos, [active]: doc.photos[other] || defaultPhoto(), [other]: doc.photos[active] || defaultPhoto() },
-                });
-              }}>Swap photos</button>
-              <button type="button" onClick={() => patchFrame({ z: frame.z + 1 })}>Forward</button>
+            {slider("Noise reduction", "denoise", 0, 1)}
+            {slider("Soften", "blur", 0, 8, 0.1)}
+            <div className="rs-picks">
+              <button type="button" data-testid="spot-heal" onClick={() => patchPhoto({ heal: photo.heal.slice(0, -1) }, "Remove last dab")} disabled={!photo.heal.length}>Remove last dab</button>
+              <button type="button" data-testid="reset-photo" onClick={() => patchPhoto(defaultPhoto(), "Reset photo")}>Reset photo</button>
             </div>
           </section>
         ) : null}
-        {(
-          <section className={tool === "ground" ? "on" : ""}>
-            <h3>Background</h3>
-            <label className="review-slider">Colour <input aria-label="Background colour" type="color" value={doc.background.color} onChange={(e) => commit({ ...doc, background: { ...doc.background, color: e.target.value, gradient: "" } })} /></label>
-            <button type="button" data-testid="gradient" onClick={() => commit({ ...doc, background: { ...doc.background, gradient: "linear-gradient(135deg,#F6B93B,#E2462F)" } })}>Gradient</button>
-            <button type="button" data-testid="texture" onClick={() => commit({ ...doc, background: { ...doc.background, texture: !doc.background.texture } })}>Texture</button>
-            <label className="review-slider">Blur <input aria-label="Background blur" type="range" min={0} max={12} value={doc.background.blur} onChange={(e) => commit({ ...doc, background: { ...doc.background, blur: Number(e.target.value) } })} /></label>
-            <label className="review-slider">Ground opacity <input aria-label="Background opacity" type="range" min={0.3} max={1} step={0.05} value={doc.background.opacity} onChange={(e) => commit({ ...doc, background: { ...doc.background, opacity: Number(e.target.value) } })} /></label>
+        {panel === "adjust" && tool === "frame" && frame ? (
+          <section>
+            <h4>Window</h4>
+            {frameSlider("Width", "w", 5, 95)}
+            {frameSlider("Height", "h", 5, 95)}
+            {frameSlider("Corner radius", "radius", 0, 40)}
+            {frameSlider("Border", "stroke", 0, 12)}
+            {frameSlider("Shadow", "shadow", 0, 24)}
+            {frameSlider("Opacity", "opacity", 0.2, 1, 0.05)}
+            {frameSlider("Rotate", "rotate", -30, 30)}
+            <h4>Blend</h4>
+            <div className="rs-seg wide">
+              {["normal", "multiply", "screen", "overlay"].map((mode) => (
+                <button key={mode} type="button" className={frame.blend === mode ? "on" : ""} onClick={() => patchFrame({ blend: mode }, `Blend ${mode}`)}>{mode[0].toUpperCase() + mode.slice(1)}</button>
+              ))}
+            </div>
+            <h4>Arrange</h4>
+            <div className="rs-picks">
+              <button type="button" data-testid="slot-lock" className={frame.locked ? "on" : ""} onClick={() => commit({ ...doc, frames: { ...doc.frames, [active]: { ...frame, locked: !frame.locked } } }, frame.locked ? "Unlock window" : "Lock window")}>{frame.locked ? "Unlock" : "Lock"}</button>
+              <button type="button" data-testid="align-left" disabled={selected.length < 2} onClick={() => commit({ ...doc, frames: alignFrames(doc.frames, selected, "left") }, "Align left")}>Align left</button>
+              <button type="button" data-testid="distribute-x" disabled={selected.length < 3} onClick={() => commit({ ...doc, frames: distributeFrames(doc.frames, selected, "x") }, "Distribute")}>Distribute</button>
+              <button type="button" data-testid="swap-slots" disabled={selected.length < 2} onClick={() => {
+                const other = selected.find((id) => id !== active);
+                if (!other) return;
+                commit({ ...doc, photos: { ...doc.photos, [active]: doc.photos[other] || defaultPhoto(), [other]: doc.photos[active] || defaultPhoto() } }, "Swap photos");
+              }}>Swap photos</button>
+              <button type="button" onClick={() => patchFrame({ z: frame.z + 1 }, "Bring forward")}>Forward</button>
+              <button type="button" onClick={() => patchFrame({ z: frame.z - 1 }, "Send backward")}>Backward</button>
+            </div>
+            <p className="rs-hint">Drag the window on the spread. Shift-click to select more than one. Snaps to thirds, the fold and other windows.</p>
           </section>
-        )}
-        {(
-          <section className={tool === "layers" ? "on" : ""}>
-            <h3>Layers</h3>
-            {ordered.map(([id, item]) => (
-              <button key={id} type="button" className={id === active ? "on" : ""} onClick={() => { setActive(id); setSelected([id]); }}>
-                {slots.find((slot) => String(slot.id) === id)?.slot_id_in_layout} · z{item.z}
-              </button>
-            ))}
-            <button type="button" data-testid="add-text" onClick={() => {
-              const text: TextLayer = { id: `t-${doc.texts.length + 1}`, text: "Caption", x: 8, y: 8, size: 18 };
-              commit({ ...doc, texts: [...doc.texts, text] });
-            }}>Add text</button>
-            <label className="review-slider">
-              Treatment notes
-              <textarea
-                aria-label="Treatment notes"
-                value={doc.notes[active] || ""}
-                onChange={(e) => setDoc({ ...doc, notes: { ...doc.notes, [active]: e.target.value } })}
-              />
-            </label>
-            <button type="button" data-testid="apply-notes" onClick={() => patchPhoto(applyNotes(photo, doc.notes[active] || ""))}>Apply notes</button>
-            <button type="button" data-testid="revert-notes" onClick={() => patchPhoto(defaultPhoto())}>Revert treatment</button>
-            {doc.notes[active] ? <p className="muted">Notes are on this slot and can be reverted.</p> : null}
+        ) : null}
+        {panel === "adjust" && tool === "ground" ? (
+          <section>
+            <h4>Paper</h4>
+            <div className="rs-swatches">
+              {["#F3EEE6", "#FFFFFF", "#E7DFD4", "#1B1714", "#2A211C", "#5A1E17"].map((color) => (
+                <button key={color} type="button" aria-label={`Paper ${color}`} className={doc.background.color === color && !doc.background.gradient ? "on" : ""} style={{ background: color }} onClick={() => commit({ ...doc, background: { ...doc.background, color, gradient: "" } }, "Paper colour")} />
+              ))}
+              <label className="rs-color" aria-label="Custom paper colour"><input type="color" value={doc.background.color} onChange={(e) => commit({ ...doc, background: { ...doc.background, color: e.target.value, gradient: "" } }, "Paper colour")} /></label>
+            </div>
+            <div className="rs-picks">
+              <button type="button" data-testid="gradient" className={doc.background.gradient ? "on" : ""} onClick={() => commit({ ...doc, background: { ...doc.background, gradient: doc.background.gradient ? "" : "linear-gradient(135deg,#F3EEE6,#E2D3BE)" } }, "Paper gradient")}>Soft gradient</button>
+              <button type="button" data-testid="texture" className={doc.background.texture ? "on" : ""} onClick={() => commit({ ...doc, background: { ...doc.background, texture: !doc.background.texture } }, "Paper texture")}>Linen texture</button>
+            </div>
+            <label className="rs-slider"><span className="rs-slider-head"><span>Opacity</span><b>{doc.background.opacity.toFixed(2)}</b></span><input aria-label="Background opacity" type="range" min={0.3} max={1} step={0.05} value={doc.background.opacity} style={{ ["--a" as string]: "0%", ["--b" as string]: `${((doc.background.opacity - 0.3) / 0.7) * 100}%` }} onChange={(e) => commit({ ...doc, background: { ...doc.background, opacity: Number(e.target.value) } }, "Paper opacity")} /></label>
           </section>
-        )}
+        ) : null}
+
+        {panel === "photos" ? (
+          <section>
+            <h4>Place a photo in “{activeSlot ? slotTitle(activeSlot.slot_id_in_layout, activeBrief) : "this window"}”</h4>
+            {images.length === 0 ? (
+              <div className="rs-empty"><b>No photos yet</b><span>Upload the shoot on the Album photos step. They appear here to place by hand.</span></div>
+            ) : (
+              <div className="rs-tray" data-testid="photo-tray">
+                {images.map((img) => (
+                  <button key={img.id} type="button" className={`${activeSlot?.image_id === img.id ? "on" : ""} ${usedIds.has(img.id) ? "used" : ""}`} disabled={!onPlace || placing != null} onClick={async () => {
+                    if (!activeSlot || !onPlace) return;
+                    setPlacing(img.id);
+                    try { await onPlace(activeSlot.id, img.id); record(doc, "Place photo"); } finally { setPlacing(null); }
+                  }} title={img.filename}>
+                    {img.preview_url ? <img src={mediaUrl(img.preview_url)} alt={img.filename || ""} loading="lazy" /> : null}
+                    {usedIds.has(img.id) ? <em>In album</em> : null}
+                    {placing === img.id ? <span className="rs-spin" /> : null}
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
+        ) : null}
+
+        {panel === "layers" ? (
+          <section>
+            <h4>Layers</h4>
+            <div className="rs-layers">
+              {[...ordered].reverse().map(([id, item]) => {
+                const slot = slots.find((s) => String(s.id) === id);
+                const st = slot ? slotState(slot) : "empty";
+                return (
+                  <button key={id} type="button" className={id === active ? "on" : ""} onClick={() => { setActive(id); setSelected([id]); }}>
+                    <span className="th">{slot?.preview_url ? <img src={proxy[id] || mediaUrl(slot.preview_url)} alt="" /> : null}</span>
+                    <span className="nm">{slot ? slotTitle(slot.slot_id_in_layout, briefOf(slot.instructions)) : "Window"}<small>{st === "placed" ? "Photo" : "Empty window"}{item.locked ? " · Locked" : ""}</small></span>
+                    <span className={`dot ${st}`} />
+                  </button>
+                );
+              })}
+              <button type="button" className="paper"><span className="th" style={{ background: doc.background.gradient || doc.background.color }} /><span className="nm">Paper<small>Background</small></span></button>
+            </div>
+            <div className="rs-picks">
+              <button type="button" data-testid="add-text" onClick={() => {
+                const text: TextLayer = { id: `t-${doc.texts.length + 1}`, text: "Caption", x: 8, y: 8, size: 18 };
+                commit({ ...doc, texts: [...doc.texts, text] }, "Add caption");
+              }}>Add caption</button>
+            </div>
+            <h4>Treatment notes</h4>
+            <textarea
+              aria-label="Treatment notes"
+              className="rs-notes"
+              placeholder="For example: matte B&W, warm tint"
+              value={doc.notes[active] || ""}
+              onChange={(e) => setDoc({ ...doc, notes: { ...doc.notes, [active]: e.target.value } })}
+            />
+            <div className="rs-picks">
+              <button type="button" data-testid="apply-notes" disabled={!doc.notes[active]} onClick={() => patchPhoto(applyNotes(photo, doc.notes[active] || ""), "Apply treatment")}>Apply treatment</button>
+              <button type="button" data-testid="revert-notes" onClick={() => patchPhoto(defaultPhoto(), "Revert treatment")}>Revert</button>
+            </div>
+            <p className="rs-hint">Treatment is applied on top of the photo and can always be reverted. The original file is never changed.</p>
+          </section>
+        ) : null}
+
+        {panel === "history" ? (
+          <section>
+            <h4>History</h4>
+            <ol className="rs-history" data-testid="history-list">
+              {labels.map((label, index) => (
+                <li key={`${label}-${index}`}>
+                  <button type="button" className={index === position ? "on" : index > position ? "ahead" : ""} onClick={() => travel(history.current?.jump(index))}>
+                    <span>{String(index).padStart(2, "0")}</span>{label}
+                  </button>
+                </li>
+              ))}
+            </ol>
+            <p className="rs-hint">Click a step to go back to it. Ctrl Z and Ctrl Shift Z also work.</p>
+          </section>
+        ) : null}
       </aside>
     </div>
   );
