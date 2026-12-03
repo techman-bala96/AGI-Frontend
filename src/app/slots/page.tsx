@@ -12,7 +12,7 @@ import {
   type AlbumSheet,
 } from "@/lib/api";
 import { hrefFor } from "@/lib/flow";
-import { slotDisplayLabel } from "@/lib/slotRequirements";
+import { slotChapter, slotTitle } from "@/lib/review/slotInfo";
 
 type Person = { id: number; label: string; role?: string };
 type Level = "required" | "optional" | "off";
@@ -79,7 +79,7 @@ function SlotsInner() {
         }
         setLevels(next);
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Could not load slots");
+        setError("The windows could not be loaded. Reload to try again.");
       } finally {
         setLoading(false);
       }
@@ -110,91 +110,91 @@ function SlotsInner() {
   const flat = sheets.flatMap((sh) => sh.slots.map((slot) => ({ sheet: sh, slot })));
   const current = flat.find((x) => x.slot.id === active) || flat[0];
 
+  const sheetIds = Array.from(new Set(flat.map((x) => x.sheet.id)));
+  const sheetNo = current ? sheetIds.indexOf(current.sheet.id) + 1 : 1;
+  const brief = current ? briefOf(current.slot) : null;
+  const level = (slotId: number, personId: number): Level => levels[`${slotId}:${personId}`] || "off";
+
   return (
     <FlowShell
       step="slots"
       albumId={albumId}
       kicker="Step 06 · Slot rules"
-      headline="Who must be in *each* photo hole?"
-      lede="Required or Optional is chosen from the face registry. The catalog already says which roles and how many faces each hole expects."
+      headline="Who must be in *each* photo window?"
+      lede="Mark each person Required or Optional for a window. The catalog already says which roles and how many faces each window expects."
       onNext={save}
       nextDisabled={!albumId || loading}
-      meta={loading ? "Loading" : `${flat.length} slots`}
+      meta={loading ? "Reading the windows" : `${flat.length} windows`}
     >
-      {error ? <div className="note">{error}</div> : null}
+      {error ? <div className="note state-error" role="alert" style={{ marginBottom: 12 }}>{error}</div> : null}
+      {loading ? <div className="state loading-state" aria-busy="true"><span>Reading the windows</span></div> : null}
       {!loading && flat.length === 0 ? (
-        <div className="note">No slots yet. Choose a catalog template in Gambits first. Slot content is created from that template.</div>
+        <div className="state empty-state"><b>No windows yet</b><span>Choose a template in Gambits first. The windows and their briefs come from that template.</span></div>
       ) : null}
-      {current ? (
-        <div className="slotwrap">
-          <div>
-            <div className="spreadbig" style={{ background: "#efe8dc", border: "1px solid rgba(243,238,230,.2)" }}>
+      {current && brief ? (
+        <div className="sl">
+          <div className="sl-stage">
+            <div className="sl-tabs" role="tablist" aria-label="Spreads">
+              {sheetIds.map((id, i) => (
+                <button key={id} type="button" role="tab" aria-selected={id === current.sheet.id} className={id === current.sheet.id ? "on" : ""} onClick={() => setActive(flat.find((x) => x.sheet.id === id)!.slot.id)}>{String(i + 1).padStart(2, "0")}</button>
+              ))}
+            </div>
+            <div className="sl-paper">
               {flat.filter((x) => x.sheet.id === current.sheet.id).map(({ slot }) => (
                 <button
                   key={slot.id}
                   type="button"
-                  className={`slot ${slot.id === current.slot.id ? "act" : ""}`}
+                  className={`sl-win ${slot.id === current.slot.id ? "on" : ""}`}
                   style={{ left: `${slot.x_pct || 0}%`, top: `${slot.y_pct || 0}%`, width: `${slot.width_pct || 10}%`, height: `${slot.height_pct || 10}%` }}
                   onClick={() => setActive(slot.id)}
+                  aria-label={slotTitle(slot.slot_id_in_layout)}
                 >
-                  <b>{slotDisplayLabel(slot.slot_id_in_layout, briefOf(slot).text)}</b>
+                  <span>{slotTitle(slot.slot_id_in_layout)}</span>
                 </button>
               ))}
+              <i className="gb-fold" />
             </div>
-            <div className="card pad" style={{ marginTop: 16 }}>
-              <h2 className="h2" style={{ fontSize: 22 }}>From this template</h2>
-              {(() => {
-                const b = briefOf(current.slot);
-                return (
-                  <>
-                    <p className="muted" style={{ marginTop: 8 }}>{b.text || "No instruction text on this slot."}</p>
-                    <div className="chips" style={{ marginTop: 10 }}>
-                      {b.kind ? <span className="chip">{b.kind}</span> : null}
-                      {b.scene ? <span className="chip">{b.scene}</span> : null}
-                      {b.roles.map((r) => <span key={r} className="chip req">{roleName(r)}</span>)}
-                      {b.min != null ? <span className="chip">{String(b.min)}{b.max != null ? `–${b.max}` : ""} faces</span> : null}
-                    </div>
-                  </>
-                );
-              })()}
-            </div>
+            <p className="sl-cap">Spread {String(sheetNo).padStart(2, "0")} of {String(sheetIds.length).padStart(2, "0")} · click a window to set who must be in it</p>
           </div>
-          <div style={{ maxHeight: "70dvh", overflow: "auto" }}>
-            {flat.map(({ sheet, slot }) => {
+          <div className="sl-side">
+            {flat.filter((x) => x.sheet.id === current.sheet.id).map(({ slot }) => {
               const b = briefOf(slot);
               const on = slot.id === current.slot.id;
+              const fill = (slot.instructions?.fill || {}) as { warning?: string };
               return (
-                <div key={slot.id} className={`srow ${on ? "act" : ""}`}>
-                  <h4>
-                    <button type="button" onClick={() => setActive(slot.id)}>{slotDisplayLabel(slot.slot_id_in_layout, b.text)}</button>
-                    <span className="muted mono" style={{ fontSize: 11 }}>Sheet {sheet.order + 1}{b.kind ? ` · ${b.kind}` : ""}</span>
-                  </h4>
-                  <p className="muted" style={{ margin: "0 0 8px", fontSize: 13 }}>{b.text || "No catalog brief on this hole."}</p>
-                  {(() => {
-                    const fill = (slot.instructions?.fill || {}) as { warning?: string };
-                    return fill.warning ? <p className="note" style={{ margin: "0 0 8px" }}>{fill.warning}</p> : null;
-                  })()}
-                  <div className="chips" style={{ marginBottom: 8 }}>
+                <section key={slot.id} className={`sl-card ${on ? "on" : ""}`}>
+                  <button type="button" className="sl-head" onClick={() => setActive(slot.id)}>
+                    <span className="rs-label">{slotChapter(null, slot.slot_id_in_layout) || "Window"}{b.kind ? ` · ${b.kind}` : ""}</span>
+                    <b>{slotTitle(slot.slot_id_in_layout)}</b>
+                  </button>
+                  <div className="chips">
                     {b.roles.map((r) => <span key={r} className="chip req">{roleName(r)}</span>)}
-                    {b.min != null ? <span className="chip">{String(b.min)}{b.max != null ? `–${String(b.max)}` : ""} faces</span> : null}
+                    {b.min != null ? <span className="chip">{String(b.min)}{b.max != null && b.max !== b.min ? `–${String(b.max)}` : ""} faces</span> : null}
                   </div>
-                  {on ? people.map((p) => {
-                    const level = levels[`${slot.id}:${p.id}`] || "off";
-                    return (
-                      <div key={p.id} className="pp" style={{ marginBottom: 8 }}>
-                        <span className="who">{p.label}{p.role ? `, ${p.role.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())}` : ""}</span>
-                        <span className="tri">
-                          <button type="button" className={level === "required" ? "r" : ""} onClick={() => setLevel(slot.id, p.id, level === "required" ? "off" : "required")}>Required</button>
-                          <button type="button" className={level === "optional" ? "o" : ""} onClick={() => setLevel(slot.id, p.id, level === "optional" ? "off" : "optional")}>Optional</button>
-                        </span>
+                  {b.text ? <p className="sl-text">{plain(b.text)}</p> : null}
+                  {fill.warning ? <p className="sl-warn">{fill.warning}</p> : null}
+                  {on ? (
+                    people.length === 0 ? <p className="muted" style={{ margin: 0, fontSize: 13 }}>Register faces first. Only registered people can be marked Required or Optional.</p> : (
+                      <div className="sl-people">
+                        {people.map((p) => {
+                          const lv = level(slot.id, p.id);
+                          return (
+                            <div key={p.id} className="sl-person">
+                              <span>{p.label}{p.role ? <em>{roleName(p.role)}</em> : null}</span>
+                              <span className="tri">
+                                <button type="button" className={lv === "required" ? "r" : ""} onClick={() => setLevel(slot.id, p.id, lv === "required" ? "off" : "required")}>Required</button>
+                                <button type="button" className={lv === "optional" ? "o" : ""} onClick={() => setLevel(slot.id, p.id, lv === "optional" ? "off" : "optional")}>Optional</button>
+                              </span>
+                            </div>
+                          );
+                        })}
                       </div>
-                    );
-                  }) : null}
-                </div>
+                    )
+                  ) : null}
+                </section>
               );
             })}
-            {people.length === 0 ? <p className="muted">Register faces first. Only those people can be marked Required or Optional.</p> : null}
-            <div className="note">Rules are saved when you continue to album photo upload.</div>
+            <p className="muted" style={{ fontSize: 12.5, margin: "4px 2px 0" }}>Rules are saved when you continue to the album photos.</p>
           </div>
         </div>
       ) : null}
@@ -202,6 +202,11 @@ function SlotsInner() {
   );
 }
 
+/** Keeps the human part of a catalog brief and drops the machine tail ("People: ... Count ..."). */
+function plain(text: string) {
+  return text.replace(/\s*People:[\s\S]*$/, "").replace(/^Required ritual moment\.\s*/i, "").trim();
+}
+
 export default function SlotsPage() {
-  return <Suspense fallback={<div className="page">Loading…</div>}><SlotsInner /></Suspense>;
+  return <Suspense fallback={<div className="page" />}><SlotsInner /></Suspense>;
 }
