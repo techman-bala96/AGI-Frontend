@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { renderPreview, saveAlbumEdits } from "@/lib/api";
+import { mediaUrl, renderPreview, saveAlbumEdits } from "@/lib/api";
 import {
   History,
   addHeal,
@@ -96,10 +96,14 @@ export function ReviewStudio({
   const [guide, setGuide] = useState<number | null>(null);
   const [proxy, setProxy] = useState<Record<string, string>>({});
   const [proxyFile, setProxyFile] = useState<Record<string, File>>({});
+  const [pixelSize, setPixelSize] = useState<Record<string, { width: number; height: number }>>({});
   const [rendered, setRendered] = useState<Record<string, string>>({});
+  const [historyLabels, setHistoryLabels] = useState<string[]>(["Opened"]);
+  const [brush, setBrush] = useState<"heal" | "clone" | "spot">("spot");
+  const histogram = useRef<HTMLCanvasElement | null>(null);
   const saveTimer = useRef<number | null>(null);
 
-  const slotKey = slots.map((slot) => slot.id).join(",");
+  const slotKey = slots.map((slot) => `${slot.id}:${slot.preview_url || ""}`).join(",");
   useEffect(() => {
     const start = docFromSlots(slots);
     history.current = new History(start);
@@ -115,6 +119,7 @@ export function ReviewStudio({
   function commit(next: ReviewDoc) {
     history.current?.push(next);
     setDoc(next);
+    setHistoryLabels((labels) => [...labels, tool].slice(-12));
     if (saveTimer.current) window.clearTimeout(saveTimer.current);
     saveTimer.current = window.setTimeout(() => persist(next, active), 350);
   }
@@ -178,7 +183,63 @@ export function ReviewStudio({
   const frame = doc.frames[active];
   const shown = before ? defaultPhoto() : photo;
   const filter = cssFilter(shown);
-  const ops = photoOps(shown);
+  const ops = photoOps(shown, pixelSize[active]);
+
+  useEffect(() => {
+    let cancel = false;
+    for (const slot of slots) {
+      if (!slot.preview_url || proxyFile[String(slot.id)]) continue;
+      const token = localStorage.getItem("album_builder_token");
+      const url = mediaUrl(slot.preview_url);
+      void fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+        .then((response) => response.blob())
+        .then(async (blob) => {
+          if (cancel) return;
+          const file = new File([blob], `${slot.id}.jpg`, { type: blob.type || "image/jpeg" });
+          const bitmap = await createImageBitmap(blob);
+          const size = { width: bitmap.width, height: bitmap.height };
+          bitmap.close();
+          if (cancel) return;
+          setPixelSize((current) => ({ ...current, [String(slot.id)]: size }));
+          setProxyFile((current) => ({ ...current, [String(slot.id)]: file }));
+          setProxy((current) => ({ ...current, [String(slot.id)]: URL.createObjectURL(file) }));
+        })
+        .catch(() => undefined);
+    }
+    return () => { cancel = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slotKey]);
+
+  useEffect(() => {
+    const image = proxy[active];
+    const canvas = histogram.current;
+    if (!image || !canvas) return;
+    const picture = new Image();
+    picture.onload = () => {
+      const sample = document.createElement("canvas");
+      sample.width = 64;
+      sample.height = 64;
+      const context = sample.getContext("2d");
+      if (!context) return;
+      context.drawImage(picture, 0, 0, 64, 64);
+      const data = context.getImageData(0, 0, 64, 64).data;
+      const bins = new Array(32).fill(0);
+      for (let i = 0; i < data.length; i += 4) {
+        const luma = (data[i] * 0.2126 + data[i + 1] * 0.7152 + data[i + 2] * 0.0722) / 255;
+        bins[Math.min(31, Math.floor(luma * 32))] += 1;
+      }
+      const peak = Math.max(...bins, 1);
+      const plot = canvas.getContext("2d");
+      if (!plot) return;
+      plot.clearRect(0, 0, canvas.width, canvas.height);
+      plot.fillStyle = "#F6B93B";
+      bins.forEach((count, index) => {
+        const height = (count / peak) * canvas.height;
+        plot.fillRect(index * (canvas.width / 32), canvas.height - height, canvas.width / 32 - 1, height);
+      });
+    };
+    picture.src = image;
+  }, [proxy, active, rendered]);
 
   useEffect(() => {
     const file = proxyFile[active];
@@ -254,6 +315,9 @@ export function ReviewStudio({
         <button type="button" data-testid="tool-undo" onClick={() => { const next = history.current?.undo(); if (next) setDoc(next); }}>Undo</button>
         <button type="button" data-testid="tool-redo" onClick={() => { const next = history.current?.redo(); if (next) setDoc(next); }}>Redo</button>
         <button type="button" data-testid="tool-before" className={before ? "on" : ""} onClick={() => setBefore((value) => !value)}>{before ? "After" : "Before"}</button>
+        <ol className="review-history" data-testid="history-list">
+          {historyLabels.map((label, index) => <li key={`${label}-${index}`}>{label}</li>)}
+        </ol>
       </div>
       <div
         className="review-stage"
@@ -267,7 +331,8 @@ export function ReviewStudio({
           {doc.background.texture ? <div className="review-texture" /> : null}
           {guide != null ? <div className="review-guide" style={{ left: `${guide}%` }} /> : null}
           {ordered.map(([id, item]) => {
-            const image = rendered[id] || proxy[id] || slots.find((slot) => String(slot.id) === id)?.preview_url;
+            const stored = slots.find((slot) => String(slot.id) === id)?.preview_url;
+            const image = rendered[id] || proxy[id] || (stored ? mediaUrl(stored) : "");
             const look = id === active && !before ? photo : (doc.photos[id] || defaultPhoto());
             return (
               <button
@@ -283,12 +348,17 @@ export function ReviewStudio({
                   mixBlendMode: item.blend as React.CSSProperties["mixBlendMode"],
                   transform: `rotate(${item.rotate}deg)`,
                 }}
+                onPointerDown={id === active && tool !== "fix" ? onSheetPointer : undefined}
                 onClick={(event) => {
                   const next = event.shiftKey ? Array.from(new Set([...selected, id])) : [id];
                   setSelected(next);
                   setActive(id);
+                  if (tool !== "fix" || id !== active) return;
+                  const bounds = (event.currentTarget as HTMLButtonElement).getBoundingClientRect();
+                  const x = ((event.clientX - bounds.left) / bounds.width) * 100;
+                  const y = ((event.clientY - bounds.top) / bounds.height) * 100;
+                  patchPhoto(addHeal(photo, { x, y, r: 18, kind: brush }));
                 }}
-                onPointerDown={id === active ? onSheetPointer : undefined}
               >
                 {image ? (
                   // eslint-disable-next-line @next/next/no-img-element
@@ -337,6 +407,7 @@ export function ReviewStudio({
         {tool === "tone" ? (
           <div>
             <h3>Tone</h3>
+            <canvas ref={histogram} data-testid="histogram" width={220} height={64} className="review-histogram" />
             {slider("Exposure", "exposure", -1, 1)}
             {slider("Contrast", "contrast", 0.5, 1.8)}
             {slider("Highlights", "highlights", -1, 1)}
@@ -348,6 +419,9 @@ export function ReviewStudio({
         {tool === "color" ? (
           <div>
             <h3>Colour</h3>
+            <svg data-testid="curves" viewBox="0 0 100 100" className="review-curves">
+              <polyline points={`0,100 50,${100 - photo.curvesMid * 50} 100,0`} fill="none" stroke="#F6B93B" strokeWidth="3" />
+            </svg>
             {slider("Saturation", "saturation", 0, 2)}
             {slider("Vibrance", "vibrance", -1, 1)}
             {slider("Curves mid", "curvesMid", 0.6, 1.6)}
@@ -374,6 +448,11 @@ export function ReviewStudio({
         {tool === "fix" ? (
           <div>
             <h3>Retouch</h3>
+            <div className="rule-picks">
+              {(["heal", "clone", "spot"] as const).map((mode) => (
+                <button key={mode} type="button" data-testid={`brush-${mode}`} className={brush === mode ? "on" : ""} onClick={() => setBrush(mode)}>{mode}</button>
+              ))}
+            </div>
             {slider("Sharpen", "sharpen", 0, 1)}
             {slider("Denoise", "denoise", 0, 1)}
             {slider("Vignette", "vignette", 0, 1)}

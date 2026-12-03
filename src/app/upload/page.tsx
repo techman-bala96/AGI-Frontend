@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { FlowShell } from "@/components/thoranam/FlowShell";
-import { listAlbumImages, registerUploadedImage, triggerAutoFill } from "@/lib/api";
+import { listAlbumImages, mediaUrl, registerUploadedImage, triggerAutoFill } from "@/lib/api";
 import { hrefFor } from "@/lib/flow";
 import { uploadChunked } from "@/lib/upload";
 
@@ -44,7 +44,10 @@ function UploadInner() {
         });
         await registerUploadedImage(Number(albumId), { filename: file.name, s3_key: done.key });
       } catch (e) {
-        setError(e instanceof Error ? e.message : `Could not upload ${file.name}`);
+        const raw = e instanceof Error ? e.message : "";
+        setError(/failed to fetch|network|aborted/i.test(raw)
+          ? "The studio could not reach the server. Check the connection and try again."
+          : raw || `Could not upload ${file.name}`);
       }
     }
     await refresh();
@@ -86,7 +89,7 @@ function UploadInner() {
               <div key={img.id} className="up">
                 {img.preview_url ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={img.preview_url} alt={img.filename || ""} />
+                  <img src={mediaUrl(img.preview_url)} alt={img.filename || ""} />
                 ) : <div style={{ background: "#2a2622", height: "100%" }} />}
                 <div className="st">
                   <span>{img.cull_status === "culled" ? "Duplicate" : img.cull_status === "rejected" ? "Rejected" : "Kept"}</span>

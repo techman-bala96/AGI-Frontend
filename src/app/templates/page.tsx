@@ -15,11 +15,29 @@ import {
   type TemplateSet,
 } from "@/lib/api";
 import { hrefFor } from "@/lib/flow";
-import { lookForApi, lookTitle, sizeLabel } from "@/lib/templateCatalog";
+import { lookForApi, lookTitle, sizeLabel, TEMPLATE_SIZES } from "@/lib/templateCatalog";
 import { slotDisplayLabel } from "@/lib/slotRequirements";
 
 function normSize(s?: string | null) {
   return (s || "").toLowerCase().replace(/×/g, "x").replace(/\s+/g, "");
+}
+
+async function publishedSizes(slug: string, family: string, ori: string) {
+  const found: string[] = [];
+  for (const candidate of TEMPLATE_SIZES) {
+    try {
+      const list = await listPublishedTemplateSets({
+        event: slug,
+        look: lookForApi(family),
+        orientation: ori.toLowerCase(),
+        size: candidate,
+      });
+      if (list.length) found.push(candidate);
+    } catch {
+      /* This size has no published set. */
+    }
+  }
+  return found;
 }
 
 function newestFirst(list: TemplateSet[]) {
@@ -86,10 +104,10 @@ function GambitsInner() {
       nextSize = nextSize && (sizes.includes(nextSize) || sizes.length === 0) ? nextSize : sizes[0] || nextSize;
       setSize(nextSize);
       setPicked((id) => (id && list.some((t) => t.id === id) ? id : null));
-    } catch (e) {
+    } catch {
       setCatalog([]);
       setSize(nextSize);
-      setError(e instanceof Error ? e.message : "Catalog unavailable");
+      setError("The built-in catalog is not reachable. Sizes come from the published template sets.");
     } finally {
       setLoading(false);
     }
@@ -110,7 +128,15 @@ function GambitsInner() {
         setOrientation(ori);
         setLook(family);
         setEventSlug(slug);
-        const sheet = await load(ori, family, normSize(album.album_size));
+        let sheet = await load(ori, family, normSize(album.album_size));
+        if (!sheet && slug) {
+          const extra = await publishedSizes(slug, family, ori);
+          if (extra.length) {
+            sheet = extra[0];
+            setSize(sheet);
+            setError("");
+          }
+        }
         await loadSets(slug, family, ori, sheet);
       } catch (e) {
         setError(e instanceof Error ? e.message : "Could not load the album");
@@ -130,7 +156,15 @@ function GambitsInner() {
   async function chooseOrientation(next: "LANDSCAPE" | "PORTRAIT") {
     setOrientation(next);
     if (albumId) await updateAlbum(Number(albumId), { orientation: next });
-    const sheet = await load(next, look, size);
+    let sheet = await load(next, look, size);
+    if (!sheet && eventSlug) {
+      const extra = await publishedSizes(eventSlug, look, next);
+      if (extra.length) {
+        sheet = extra[0];
+        setSize(sheet);
+        setError("");
+      }
+    }
     await loadSets(eventSlug, look, next, sheet);
   }
 

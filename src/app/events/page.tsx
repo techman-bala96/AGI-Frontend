@@ -55,7 +55,10 @@ function EventsInner() {
           if (wedding) setPicked(wedding.id);
         }
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Could not load events");
+        const raw = e instanceof Error ? e.message : "";
+        setError(/failed to fetch|network|aborted/i.test(raw)
+          ? "The studio could not reach the server. Check the connection and try again."
+          : raw || "Could not load events");
       } finally {
         setLoading(false);
       }

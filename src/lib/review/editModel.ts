@@ -32,7 +32,7 @@ export type PhotoEdit = {
   hue: number;
   hslSat: number;
   lightness: number;
-  heal: Array<{ x: number; y: number; r: number }>;
+  heal: Array<{ x: number; y: number; r: number; kind?: string }>;
 };
 
 export type FrameEdit = {
@@ -119,7 +119,9 @@ export function treatmentOps(tokens: string[]): RenderOp[] {
   return ops;
 }
 
-export function photoOps(photo: PhotoEdit): RenderOp[] {
+export function photoOps(photo: PhotoEdit, size?: { width: number; height: number }): RenderOp[] {
+  const place = (value: number, length: number) =>
+    size && value >= 0 && value <= 100 ? Math.round((value / 100) * length) : Math.round(value);
   const ops: RenderOp[] = [];
   if (photo.rotate || photo.flipX || photo.flipY) {
     ops.push({ scope: "photo", op: "transform", params: { rotate: photo.rotate, flip: photo.flipX ? "horizontal" : photo.flipY ? "vertical" : "none" } });
@@ -137,7 +139,13 @@ export function photoOps(photo: PhotoEdit): RenderOp[] {
   if (photo.vignette) ops.push({ scope: "photo", op: "vignette", params: { amount: clamp(photo.vignette, 0, 1) } });
   if (photo.blur) ops.push({ scope: "photo", op: "blur", params: { radius: clamp(photo.blur, 0, 20) } });
   if (photo.sharpen) ops.push({ scope: "photo", op: "sharpen", params: { amount: clamp(photo.sharpen * 2, 0, 2), radius: 1 } });
-  for (const dab of photo.heal) ops.push({ scope: "photo", op: "spot", params: { at: { x: dab.x, y: dab.y }, radius: dab.r } });
+  for (const dab of photo.heal) {
+    const kind = dab.kind || "spot";
+    const x = place(dab.x, size?.width || 0);
+    const y = place(dab.y, size?.height || 0);
+    if (kind === "spot") ops.push({ scope: "photo", op: "spot", params: { at: { x, y }, radius: dab.r } });
+    else ops.push({ scope: "photo", op: kind === "clone" ? "clone" : "heal", params: { from: { x: Math.max(0, x - 28), y }, to: { x, y }, radius: dab.r } });
+  }
   return ops;
 }
 
@@ -192,7 +200,7 @@ export function applyNotes(photo: PhotoEdit, notes: string): PhotoEdit {
   return next;
 }
 
-export function addHeal(photo: PhotoEdit, dab: { x: number; y: number; r: number }): PhotoEdit {
+export function addHeal(photo: PhotoEdit, dab: { x: number; y: number; r: number; kind?: string }): PhotoEdit {
   return { ...photo, heal: [...photo.heal, dab] };
 }
 

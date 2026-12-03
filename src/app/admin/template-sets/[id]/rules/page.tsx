@@ -78,6 +78,7 @@ export default function SlotRulesPage() {
     setSlotName(slot.slot_name);
     setForm({
       roles: [...(slot.effective.roles || [])],
+      optional_roles: [...(slot.effective.optional_roles || [])],
       exclude: [...(slot.effective.exclude || [])],
       requirement: slot.effective.requirement || null,
       subject_tags: [...(slot.effective.subject_tags || [])],
@@ -112,7 +113,7 @@ export default function SlotRulesPage() {
     setSources((current) => ({ ...current, [key]: "ui" }));
   }
 
-  function toggle(key: "roles" | "exclude" | "subject_tags" | "treatment", value: string) {
+  function toggle(key: "roles" | "exclude" | "subject_tags" | "treatment" | "optional_roles", value: string) {
     if (!form) return;
     const has = form[key].includes(value);
     edit(key, has ? form[key].filter((item) => item !== value) : [...form[key], value]);
@@ -250,10 +251,17 @@ export default function SlotRulesPage() {
                 >
                   <h2 className="h2" style={{ fontSize: 28 }}>{slot.slot_name.replace(/-/g, " ")}</h2>
                   {needsBriefing(slot) ? <p className="note" data-testid="needs-briefing">This window is only a shape. It needs a briefing before a photo can be chosen.</p> : null}
-                  <Field label="People" source={sources.roles}>
+                  <Field label="Required people" source={sources.roles}>
                     <div className="rule-picks">
                       {(doc.vocabulary.roles || []).map((role) => (
                         <button key={role.key} type="button" className={form.roles.includes(role.key) ? "on" : ""} onClick={() => toggle("roles", role.key)}>{role.label}</button>
+                      ))}
+                    </div>
+                  </Field>
+                  <Field label="Optional people" source={sources.optional_roles}>
+                    <div className="rule-picks">
+                      {(doc.vocabulary.roles || []).map((role) => (
+                        <button key={role.key} type="button" className={form.optional_roles.includes(role.key) ? "on" : ""} onClick={() => toggle("optional_roles", role.key)}>{role.label}</button>
                       ))}
                     </div>
                   </Field>
@@ -282,7 +290,7 @@ export default function SlotRulesPage() {
                       <button type="button" className="btn" onClick={addTag}>Add tag</button>
                     </div>
                   </Field>
-                  <Field label="Treatment" source={sources.treatment}>
+                  <Field label="Edit notes" source={sources.treatment}>
                     <div className="rule-picks" data-testid="treatment-picks">
                       {(doc.vocabulary.treatments || []).map((token) => (
                         <button
@@ -307,7 +315,7 @@ export default function SlotRulesPage() {
                     <div className="rule-picks">
                       <button type="button" className={!form.shot_type ? "on" : ""} onClick={() => edit("shot_type", null)}>None</button>
                       {(doc.vocabulary.shot_types || []).map((item) => (
-                        <button key={item} type="button" className={form.shot_type === item ? "on" : ""} onClick={() => edit("shot_type", item)}>{item}</button>
+                        <button key={item} type="button" className={form.shot_type === item ? "on" : ""} onClick={() => edit("shot_type", item)}>{item.replace(/_/g, " ")}</button>
                       ))}
                     </div>
                   </Field>

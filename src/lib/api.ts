@@ -1,5 +1,13 @@
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8001/api/v1";
 
+/** Turn an API path such as /api/v1/images/local/2 into a URL the browser can load. */
+export function mediaUrl(url?: string | null): string {
+  if (!url) return "";
+  if (url.startsWith("http") || url.startsWith("blob:") || url.startsWith("data:")) return url;
+  const origin = API_BASE.replace(/\/api\/v1\/?$/, "");
+  return `${origin}${url.startsWith("/") ? url : `/${url}`}`;
+}
+
 function getToken(): string | null {
   if (typeof window === "undefined") return null;
   return localStorage.getItem("album_builder_token");
@@ -499,7 +507,9 @@ async function readError(r: Response): Promise<never> {
   let message = text || r.statusText;
   try {
     const j = JSON.parse(text);
-    if (typeof j.detail === "string") message = j.detail;
+    const problems = j.detail && typeof j.detail === "object" && Array.isArray(j.detail.problems) ? j.detail.problems : null;
+    if (problems) message = problems.map((item: unknown) => String(item)).join(" ");
+    else if (typeof j.detail === "string") message = j.detail;
     else if (Array.isArray(j.detail)) message = j.detail.map((d: { msg?: string }) => d.msg || "").join("; ");
   } catch {
     /* response was not JSON */
@@ -819,6 +829,7 @@ export async function deleteTemplateSet(setId: number): Promise<{ deleted: numbe
 
 export type SlotRuleValues = {
   roles: string[];
+  optional_roles: string[];
   exclude: string[];
   requirement: string | null;
   subject_tags: string[];
