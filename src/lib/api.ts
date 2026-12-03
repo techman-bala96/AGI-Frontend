@@ -617,12 +617,38 @@ export async function listSongs(albumId: number): Promise<MediaClip[]> {
   return r.json();
 }
 
+export type FilmBrief = {
+  event_name?: string;
+  main_persons?: string;
+  parents?: string;
+  venue?: string;
+  date?: string;
+  photo_key?: string;
+  event_slug?: string;
+};
+
 export type FilmTimeline = {
   clips: Array<{ footage_id: number; in_sec: number; out_sec: number | null; order: number }>;
   songs: Array<{ song_id: number; start_sec: number; volume_db: number }>;
   volumes: { song?: number; live?: number; ducking?: string };
   markers: Array<{ name: string; time_sec: number }>;
+  brief?: FilmBrief;
+  music_id?: string | null;
+  auto_notes?: string[];
 };
+
+export async function listMusic(event?: string): Promise<Array<{ id: string; title: string; events: string[]; license: string; source: string }>> {
+  const q = event ? `?event=${encodeURIComponent(event)}` : "";
+  const r = await fetch(`${API_BASE}/music${q}`, { headers: authHeaders() });
+  if (!r.ok) await readError(r);
+  return r.json();
+}
+
+export async function autoEditFilm(albumId: number): Promise<FilmTimeline> {
+  const r = await fetch(`${API_BASE}/albums/${albumId}/film/auto`, { method: "POST", headers: authHeaders() });
+  if (!r.ok) await readError(r);
+  return r.json();
+}
 
 export async function getFilm(albumId: number): Promise<FilmTimeline> {
   const r = await fetch(`${API_BASE}/albums/${albumId}/film`, { headers: authHeaders() });
