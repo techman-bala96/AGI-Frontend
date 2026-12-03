@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { AdminShell } from "@/components/thoranam/AdminShell";
+import { AuthThumb } from "@/components/thoranam/FileReport";
 import { listAdminTemplateSets, type TemplateSet } from "@/lib/api";
 import { TEMPLATE_EVENTS, TEMPLATE_LOOKS, TEMPLATE_ORIENTATIONS, TEMPLATE_SIZES, TEMPLATE_STATUSES, eventTitle, lookTitle, sizeLabel } from "@/lib/templateCatalog";
 
@@ -62,7 +63,10 @@ export default function AdminTemplateSetsPage() {
             const accepted = set.files.filter((file) => file.status === "accepted").length;
             const rejected = set.files.filter((file) => file.status !== "accepted").length;
             return (
-              <a key={set.id} href={`/admin/template-sets/${set.id}`} className="card sheet" data-testid="set-card">
+              <a key={set.id} href={`/admin/template-sets/${set.id}`} className="card sheet admin-card" data-testid="set-card">
+                <div className="spread">
+                  <AuthThumb url={set.files.find((file) => file.thumbnail_url)?.thumbnail_url || null} alt="" className="cover" />
+                </div>
                 <div className="body">
                   <h3>
                     <span>{set.name}</span>

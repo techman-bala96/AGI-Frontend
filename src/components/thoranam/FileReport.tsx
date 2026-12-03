@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { authedImageUrl, type TemplateFileReport } from "@/lib/api";
 
-export function AuthThumb({ url, alt }: { url: string | null; alt: string }) {
+export function AuthThumb({ url, alt, className = "thumb" }: { url: string | null; alt: string; className?: string }) {
   const [src, setSrc] = useState<string | null>(null);
   useEffect(() => {
     if (!url) {
@@ -26,9 +26,9 @@ export function AuthThumb({ url, alt }: { url: string | null; alt: string }) {
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
   }, [url]);
-  if (!src) return <div className="thumb empty" aria-hidden>{url ? "…" : "No preview"}</div>;
+  if (!src) return <div className={`${className} empty`} aria-hidden>{url ? "…" : "No preview"}</div>;
   // eslint-disable-next-line @next/next/no-img-element
-  return <img className="thumb" src={src} alt={alt} />;
+  return <img className={className} src={src} alt={alt} />;
 }
 
 export function FileReportList({
@@ -50,7 +50,7 @@ export function FileReportList({
               <div className="chips">
                 <span className={`chip ${accepted ? "ok" : "req"}`}>{accepted ? "Accepted" : "Rejected"}</span>
                 <span className="chip">{file.slot_count} slots</span>
-                {file.dpi ? <span className="chip">{file.dpi} dpi</span> : <span className="chip req">dpi missing</span>}
+                {file.dpi ? <span className="chip">{file.dpi} dpi</span> : (file.problems || []).some((problem) => /dpi/i.test(problem)) ? <span className="chip req">Set it to 300 dpi</span> : null}
                 {file.canvas_width && file.canvas_height ? <span className="chip mono">{file.canvas_width}×{file.canvas_height}</span> : null}
               </div>
               <h3 style={{ margin: "8px 0 4px", fontSize: 16 }}>{file.filename}</h3>

@@ -3,7 +3,8 @@
 import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { FlowShell } from "@/components/thoranam/FlowShell";
-import { getAlbum, listAlbumImages, listAlbumSheets, updateSlotAssignment, type AlbumSheet } from "@/lib/api";
+import { getAlbum, getPublishedTemplateSet, listAlbumImages, listAlbumSheets, updateSlotAssignment, type AlbumSheet, type TemplateSet } from "@/lib/api";
+import { AuthThumb } from "@/components/thoranam/FileReport";
 import { hrefFor } from "@/lib/flow";
 import { slotDisplayLabel } from "@/lib/slotRequirements";
 
@@ -65,13 +66,12 @@ function TemplateInner() {
   const [crop, setCrop] = useState({ scale: 100, x: 0, y: 0 });
   const [qualityGate, setQualityGate] = useState<{ passed?: boolean; problems?: string[] } | null>(null);
   const [albumStatus, setAlbumStatus] = useState("");
+  const [templateSet, setTemplateSet] = useState<TemplateSet | null>(null);
 
   async function load() {
     if (!albumId) return;
-    const [s, imgs] = await Promise.all([
-      listAlbumSheets(Number(albumId)),
-      listAlbumImages(Number(albumId)),
-    ]);
+    const s = await listAlbumSheets(Number(albumId));
+    const imgs = await listAlbumImages(Number(albumId)).catch(() => []);
     setSheets(s);
     setImages(imgs);
     setSlotId(s[0]?.slots[0]?.id ?? null);
@@ -83,9 +83,12 @@ function TemplateInner() {
       getAlbum(Number(albumId))
         .then((album) => {
           if (cancel) return;
-          setAlbumStatus(String(album.status || ""));
-          const gate = album.background_config?.quality_gate;
-          setQualityGate(gate && typeof gate === "object" ? gate : null);
+        setAlbumStatus(String(album.status || ""));
+        const gate = album.background_config?.quality_gate;
+        setQualityGate(gate && typeof gate === "object" ? gate : null);
+        if (album.template_set_id) {
+          getPublishedTemplateSet(Number(album.template_set_id)).then(setTemplateSet).catch(() => setTemplateSet(null));
+        }
         })
         .catch(() => { if (!cancel) setQualityGate(null); });
     }
@@ -126,21 +129,8 @@ function TemplateInner() {
       onNext={async () => { if (albumId) router.push(hrefFor("video", albumId)); }}
       meta={sheet ? `Sheet ${sheetIx + 1} / ${sheets.length}` : "No spread"}
     >
-      {qualityGate ? (
-        <div className="note" data-testid="quality-gate" style={{ marginBottom: 12, borderColor: qualityGate.passed ? "rgba(93,187,142,.55)" : "rgba(226,70,47,.7)" }}>
-          <div>
-            <b>{qualityGate.passed ? "Quality gate passed" : `Album ${albumStatus || "FAILED"}`}</b>
-            {!qualityGate.passed ? <div>The fill from the admin template set did not pass the quality gate, so the album is FAILED.</div> : null}
-            {(qualityGate.problems || []).length ? (
-              <ul className="problems">
-                {(qualityGate.problems || []).map((problem) => <li key={problem}>{problem}</li>)}
-              </ul>
-            ) : null}
-          </div>
-        </div>
-      ) : null}
       {error ? <div className="note" style={{ marginBottom: 12 }}>{error}</div> : null}
-      {!sheet ? <div className="note">Select a catalog template before editing spreads.</div> : (
+      {!sheet && !(qualityGate && qualityGate.passed === false) ? <div className="note">Select a catalog template before editing spreads.</div> : (
         <div className="editor" style={{ gridTemplateRows: "auto minmax(320px, 1fr) auto", minHeight: 560 }}>
           <div className="optbar">
             <button type="button" className="fld" onClick={() => setSheetIx((n) => Math.max(0, n - 1))}>Prev sheet</button>
@@ -155,12 +145,21 @@ function TemplateInner() {
             <button type="button" className="on" aria-label="Frames">F</button>
           </div>
           <div className="canvas">
-            <div className="tspread" style={{ background: "#F3EEE6" }}>
-              {sheet.slots.map((slot) => (
+            {!sheet ? (
+              <div className="tspread" data-testid="editor-layout" style={{ background: "#F3EEE6" }}>
+                {(templateSet?.files || []).filter((file) => file.thumbnail_url).slice(0, 1).map((file) => (
+                  <AuthThumb key={file.id ?? file.filename} url={file.thumbnail_url} alt={file.filename} className="cover" />
+                ))}
+              </div>
+            ) : (
+            <div className="tspread" data-testid="editor-layout" style={{ background: "#F3EEE6" }}>
+              {sheet.slots.map((slot) => {
+                const flagged = (qualityGate?.problems || []).some((problem) => problem.includes(slot.slot_id_in_layout));
+                return (
                 <button
                   key={slot.id}
                   type="button"
-                  className={`hole ${slot.id === slotId ? "act" : ""}`}
+                  className={`hole ${slot.id === slotId ? "act" : ""} ${flagged ? "flagged" : ""}`}
                   style={{
                     left: `${slot.x_pct || 0}%`,
                     top: `${slot.y_pct || 0}%`,
@@ -184,16 +183,27 @@ function TemplateInner() {
                     <span className="hb">{slotDisplayLabel(slot.slot_id_in_layout, String(slot.instructions?.text || ""))}</span>
                   )}
                 </button>
-              ))}
+                );
+              })}
               <div className="fold" aria-hidden="true" />
             </div>
+            )}
           </div>
           <div className="panels">
+            {qualityGate && qualityGate.passed === false ? (
+              <div className="panel gate" data-testid="quality-gate">
+                <h5>Quality gate</h5>
+                <p>This album is {albumStatus || "FAILED"}. The fill did not pass, so the cause is listed here and the spread stays on screen.</p>
+                <ul className="problems">
+                  {(qualityGate.problems || ["The quality gate failed, and it did not say why."]).map((problem) => <li key={problem}>{problem}</li>)}
+                </ul>
+              </div>
+            ) : null}
             <div className="panel">
               <h5 style={{ letterSpacing: "0.02em", textTransform: "none", fontFamily: "inherit", fontSize: 14, color: "var(--paper)" }}>This hole</h5>
               <p className="muted" style={{ fontSize: 12.5 }}>
                 {(() => {
-                  const slot = sheet.slots.find((s) => s.id === slotId);
+                  const slot = sheet?.slots.find((s) => s.id === slotId);
                   const ins = slot?.instructions || {};
                   const roles = (ins.must_include_roles as string[]) || [];
                   const fill = (ins.fill || {}) as { warning?: string; match?: string };
