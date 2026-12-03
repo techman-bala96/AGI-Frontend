@@ -92,7 +92,7 @@ function VideoInner() {
 
   useEffect(() => {
     let cancel = false;
-    load().catch((e) => { if (!cancel) setError(e instanceof Error ? e.message : "Could not load film"); });
+    load().catch((e) => { if (!cancel) setError("The film desk could not be opened. Reload to try again."); });
     return () => { cancel = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [albumId]);
@@ -130,7 +130,7 @@ function VideoInner() {
     setError("");
     await saveFilm(Number(albumId), timelineRef.current);
     const started = await renderFilm(Number(albumId));
-    setJob(`Render ${started.job_id} queued`);
+    setJob("Render queued");
     for (let i = 0; i < 40; i++) {
       await new Promise((r) => setTimeout(r, 1500));
       const jobs = await listFilmJobs(Number(albumId));
@@ -142,7 +142,7 @@ function VideoInner() {
         return;
       }
       if (mine.status === "FAILED") {
-        setError(mine.error_message || "Render failed");
+        setError("The film render stopped before it finished. Check the clips and try again.");
         return;
       }
     }
@@ -160,7 +160,7 @@ function VideoInner() {
       onNext={async () => { if (albumId) { await saveFilm(Number(albumId), timelineRef.current); router.push(hrefFor("export", albumId)); } }}
       meta={clips.length ? `${clips.length} clips` : "No footage yet"}
     >
-      {error ? <div className="note state" style={{ marginBottom: 12 }}><b>The film desk could not finish that.</b><span>{error}</span></div> : null}
+      {error ? <div className="state state-error" role="alert" style={{ marginBottom: 12 }}><b>The film desk could not finish that</b><span>{error}</span></div> : null}
       <div className="film-desk">
       <div className="title-stage">
         <div className="title-card" aria-label="Title card preview">
@@ -263,5 +263,5 @@ function VideoInner() {
 }
 
 export default function VideoPage() {
-  return <Suspense fallback={<div className="page">Loading…</div>}><VideoInner /></Suspense>;
+  return <Suspense fallback={<div className="page" />}><VideoInner /></Suspense>;
 }
