@@ -67,6 +67,7 @@ export function FlowShell({
   const [eventTitle, setEventTitle] = useState("No event yet");
   const [eventMeta, setEventMeta] = useState("Pick an event to begin");
   const [initials, setInitials] = useState("•");
+  const [role, setRole] = useState("");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -81,6 +82,7 @@ export function FlowShell({
           const name = u.full_name || u.email || "";
           const parts = name.split(/\s+|@/).filter(Boolean);
           setInitials((parts[0]?.[0] || "A").toUpperCase() + (parts[1]?.[0] || "").toUpperCase());
+          setRole(u.role || "");
         })
         .catch(() => setInitials("•"));
     }
@@ -250,6 +252,7 @@ export function FlowShell({
             </div>
           )}
           <span className="tb-sp" />
+          {role === "ADMIN" ? <a className="btn" href="/admin/template-sets" style={{ height: 38 }}>Template sets</a> : null}
           <button className="icbtn" type="button" aria-label="Account" onClick={() => router.push("/login")} title="Account">
             <span className="avatar" style={{ width: 38, height: 38 }}>{initials}</span>
           </button>

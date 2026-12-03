@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { FlowShell } from "@/components/thoranam/FlowShell";
-import { listAlbumImages, listAlbumSheets, updateSlotAssignment, type AlbumSheet } from "@/lib/api";
+import { getAlbum, listAlbumImages, listAlbumSheets, updateSlotAssignment, type AlbumSheet } from "@/lib/api";
 import { hrefFor } from "@/lib/flow";
 import { slotDisplayLabel } from "@/lib/slotRequirements";
 
@@ -63,6 +63,8 @@ function TemplateInner() {
   const [photoId, setPhotoId] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [crop, setCrop] = useState({ scale: 100, x: 0, y: 0 });
+  const [qualityGate, setQualityGate] = useState<{ passed?: boolean; problems?: string[] } | null>(null);
+  const [albumStatus, setAlbumStatus] = useState("");
 
   async function load() {
     if (!albumId) return;
@@ -77,6 +79,16 @@ function TemplateInner() {
   useEffect(() => {
     let cancel = false;
     load().catch((e) => { if (!cancel) setError(e instanceof Error ? e.message : "Could not load spreads"); });
+    if (albumId) {
+      getAlbum(Number(albumId))
+        .then((album) => {
+          if (cancel) return;
+          setAlbumStatus(String(album.status || ""));
+          const gate = album.background_config?.quality_gate;
+          setQualityGate(gate && typeof gate === "object" ? gate : null);
+        })
+        .catch(() => { if (!cancel) setQualityGate(null); });
+    }
     return () => { cancel = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [albumId]);
@@ -114,6 +126,19 @@ function TemplateInner() {
       onNext={async () => { if (albumId) router.push(hrefFor("video", albumId)); }}
       meta={sheet ? `Sheet ${sheetIx + 1} / ${sheets.length}` : "No spread"}
     >
+      {qualityGate ? (
+        <div className="note" data-testid="quality-gate" style={{ marginBottom: 12, borderColor: qualityGate.passed ? "rgba(93,187,142,.55)" : "rgba(226,70,47,.7)" }}>
+          <div>
+            <b>{qualityGate.passed ? "Quality gate passed" : `Album ${albumStatus || "FAILED"}`}</b>
+            {!qualityGate.passed ? <div>The fill from the admin template set did not pass the quality gate, so the album is FAILED.</div> : null}
+            {(qualityGate.problems || []).length ? (
+              <ul className="problems">
+                {(qualityGate.problems || []).map((problem) => <li key={problem}>{problem}</li>)}
+              </ul>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
       {error ? <div className="note" style={{ marginBottom: 12 }}>{error}</div> : null}
       {!sheet ? <div className="note">Select a catalog template before editing spreads.</div> : (
         <div className="editor" style={{ gridTemplateRows: "auto minmax(320px, 1fr) auto", minHeight: 560 }}>

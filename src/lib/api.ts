@@ -52,7 +52,7 @@ export async function register(data: {
   return r.json();
 }
 
-export async function me(): Promise<{ id: number; email: string; full_name?: string }> {
+export async function me(): Promise<{ id: number; email: string; full_name?: string; role?: string }> {
   const r = await fetch(`${API_BASE}/auth/me`, { headers: authHeaders() });
   if (!r.ok) throw new Error("Not authenticated");
   return r.json();
@@ -486,6 +486,14 @@ export async function dashboardFailed(): Promise<
   return r.json();
 }
 
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
 async function readError(r: Response): Promise<never> {
   const text = await r.text();
   let message = text || r.statusText;
@@ -496,7 +504,7 @@ async function readError(r: Response): Promise<never> {
   } catch {
     /* response was not JSON */
   }
-  throw new Error(message);
+  throw new ApiError(message, r.status);
 }
 
 export async function getRolePack(eventSlug: string): Promise<{
@@ -676,6 +684,153 @@ export async function listFilmJobs(albumId: number): Promise<
   Array<{ id: number; status: string; progress?: number; error_message?: string | null; output_url?: string | null }>
 > {
   const r = await fetch(`${API_BASE}/albums/${albumId}/film/jobs`, { headers: authHeaders() });
+  if (!r.ok) await readError(r);
+  return r.json();
+}
+
+export type TemplateFileReport = {
+  id: number | null;
+  filename: string;
+  status: string;
+  problems: string[];
+  thumbnail_url: string | null;
+  slot_count: number;
+  canvas_width: number | null;
+  canvas_height: number | null;
+  dpi: number | null;
+  sort_order: number;
+};
+
+export type TemplateSet = {
+  id: number;
+  name: string;
+  version: number;
+  status: string;
+  event: string;
+  look: string;
+  orientation: string;
+  size: string;
+  created_by: number | null;
+  created_at: string | null;
+  published_at: string | null;
+  files: TemplateFileReport[];
+  accepted?: number;
+  rejected?: number;
+};
+
+export type TemplateSetFilters = {
+  event?: string;
+  look?: string;
+  orientation?: string;
+  size?: string;
+  status?: string;
+};
+
+function apiOrigin() {
+  return API_BASE.replace(/\/api\/v1\/?$/, "");
+}
+
+/** Thumbnail routes need the bearer token, so an img src cannot load them. */
+export async function authedImageUrl(path: string): Promise<string> {
+  const url = path.startsWith("http") ? path : `${apiOrigin()}${path.startsWith("/") ? path : `/${path}`}`;
+  const r = await fetch(url, { headers: authHeaders() });
+  if (!r.ok) await readError(r);
+  return URL.createObjectURL(await r.blob());
+}
+
+export async function listAdminTemplateSets(filters: TemplateSetFilters = {}): Promise<TemplateSet[]> {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(filters)) {
+    if (value) params.set(key, value);
+  }
+  const qs = params.toString();
+  const r = await fetch(`${API_BASE}/admin/template-sets/${qs ? `?${qs}` : ""}`, { headers: authHeaders() });
+  if (!r.ok) await readError(r);
+  return r.json();
+}
+
+export async function getAdminTemplateSet(setId: number): Promise<TemplateSet> {
+  const r = await fetch(`${API_BASE}/admin/template-sets/${setId}`, { headers: authHeaders() });
+  if (!r.ok) await readError(r);
+  return r.json();
+}
+
+export async function createTemplateSet(input: {
+  name: string;
+  event: string;
+  look: string;
+  orientation: string;
+  size: string;
+  files: File[];
+  archive?: File | null;
+}): Promise<TemplateSet> {
+  const body = new FormData();
+  body.set("name", input.name);
+  body.set("event", input.event);
+  body.set("look", input.look);
+  body.set("orientation", input.orientation);
+  body.set("size", input.size);
+  for (const file of input.files) body.append("files", file);
+  if (input.archive) body.set("archive", input.archive);
+  const r = await fetch(`${API_BASE}/admin/template-sets/`, {
+    method: "POST",
+    headers: authHeaders(),
+    body,
+  });
+  if (!r.ok) await readError(r);
+  return r.json();
+}
+
+export async function publishTemplateSet(setId: number): Promise<TemplateSet> {
+  const r = await fetch(`${API_BASE}/admin/template-sets/${setId}/publish`, { method: "POST", headers: authHeaders() });
+  if (!r.ok) await readError(r);
+  return r.json();
+}
+
+export async function unpublishTemplateSet(setId: number): Promise<TemplateSet> {
+  const r = await fetch(`${API_BASE}/admin/template-sets/${setId}/unpublish`, { method: "POST", headers: authHeaders() });
+  if (!r.ok) await readError(r);
+  return r.json();
+}
+
+export async function archiveTemplateSet(setId: number): Promise<TemplateSet> {
+  const r = await fetch(`${API_BASE}/admin/template-sets/${setId}/archive`, { method: "POST", headers: authHeaders() });
+  if (!r.ok) await readError(r);
+  return r.json();
+}
+
+export async function replaceTemplateFile(setId: number, fileId: number, file: File): Promise<TemplateSet> {
+  const body = new FormData();
+  body.set("file", file);
+  const r = await fetch(`${API_BASE}/admin/template-sets/${setId}/templates/${fileId}`, {
+    method: "POST",
+    headers: authHeaders(),
+    body,
+  });
+  if (!r.ok) await readError(r);
+  return r.json();
+}
+
+export async function deleteTemplateSet(setId: number): Promise<{ deleted: number }> {
+  const r = await fetch(`${API_BASE}/admin/template-sets/${setId}`, { method: "DELETE", headers: authHeaders() });
+  if (!r.ok) await readError(r);
+  return r.json();
+}
+
+export async function listPublishedTemplateSets(filters: {
+  event: string;
+  look: string;
+  orientation: string;
+  size: string;
+}): Promise<TemplateSet[]> {
+  const params = new URLSearchParams(filters);
+  const r = await fetch(`${API_BASE}/template-sets/?${params}`, { headers: authHeaders() });
+  if (!r.ok) await readError(r);
+  return r.json();
+}
+
+export async function getPublishedTemplateSet(setId: number): Promise<TemplateSet> {
+  const r = await fetch(`${API_BASE}/template-sets/${setId}`, { headers: authHeaders() });
   if (!r.ok) await readError(r);
   return r.json();
 }

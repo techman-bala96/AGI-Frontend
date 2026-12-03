@@ -6,16 +6,29 @@ import { FlowShell } from "@/components/thoranam/FlowShell";
 import {
   getAlbum,
   getAvailableTemplates,
+  getEventTypes,
+  listPublishedTemplateSets,
   selectTemplate,
   updateAlbum,
   type AvailableTemplate,
   type StyleFamilyFilter,
+  type TemplateSet,
 } from "@/lib/api";
 import { hrefFor } from "@/lib/flow";
+import { lookForApi, lookTitle, sizeLabel } from "@/lib/templateCatalog";
 import { slotDisplayLabel } from "@/lib/slotRequirements";
 
 function normSize(s?: string | null) {
   return (s || "").toLowerCase().replace(/×/g, "x").replace(/\s+/g, "");
+}
+
+function newestFirst(list: TemplateSet[]) {
+  return [...list].sort((a, b) => {
+    const ap = a.published_at || "";
+    const bp = b.published_at || "";
+    if (ap !== bp) return ap < bp ? 1 : -1;
+    return b.id - a.id;
+  });
 }
 
 function GambitsInner() {
@@ -27,13 +40,39 @@ function GambitsInner() {
   const [look, setLook] = useState<StyleFamilyFilter>("both");
   const [catalog, setCatalog] = useState<AvailableTemplate[]>([]);
   const [picked, setPicked] = useState<string | null>(null);
+  const [eventSlug, setEventSlug] = useState("");
+  const [sets, setSets] = useState<TemplateSet[]>([]);
+  const [setPick, setSetPick] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
 
-  async function load(ori: "LANDSCAPE" | "PORTRAIT", family: StyleFamilyFilter) {
-    if (!albumId) return;
+  async function loadSets(slug: string, family: string, ori: string, sheet: string) {
+    if (!slug || !sheet) {
+      setSets([]);
+      setSetPick(null);
+      return;
+    }
+    try {
+      const list = newestFirst(await listPublishedTemplateSets({
+        event: slug,
+        look: lookForApi(family),
+        orientation: ori.toLowerCase(),
+        size: normSize(sheet),
+      }));
+      setSets(list);
+      setSetPick(list[0]?.id ?? null);
+    } catch (e) {
+      setSets([]);
+      setSetPick(null);
+      setError(e instanceof Error ? e.message : "Could not load published template sets");
+    }
+  }
+
+  async function load(ori: "LANDSCAPE" | "PORTRAIT", family: StyleFamilyFilter, preferredSize?: string) {
+    if (!albumId) return "";
     setLoading(true);
     setError("");
+    let nextSize = normSize(preferredSize);
     try {
       const list = await getAvailableTemplates(Number(albumId), {
         orientation: ori,
@@ -44,14 +83,17 @@ function GambitsInner() {
       });
       setCatalog(list);
       const sizes = Array.from(new Set(list.map((t) => normSize(t.sheet_size)).filter(Boolean)));
-      setSize((current) => (current && sizes.includes(current) ? current : sizes[0] || ""));
+      nextSize = nextSize && (sizes.includes(nextSize) || sizes.length === 0) ? nextSize : sizes[0] || nextSize;
+      setSize(nextSize);
       setPicked((id) => (id && list.some((t) => t.id === id) ? id : null));
     } catch (e) {
       setCatalog([]);
+      setSize(nextSize);
       setError(e instanceof Error ? e.message : "Catalog unavailable");
     } finally {
       setLoading(false);
     }
+    return nextSize;
   }
 
   useEffect(() => {
@@ -61,12 +103,15 @@ function GambitsInner() {
     }
     (async () => {
       try {
-        const album = await getAlbum(Number(albumId));
+        const [album, events] = await Promise.all([getAlbum(Number(albumId)), getEventTypes()]);
         const ori = String(album.orientation || "LANDSCAPE").toUpperCase() === "PORTRAIT" ? "PORTRAIT" : "LANDSCAPE";
         const family = (album.style_family || "both") as StyleFamilyFilter;
+        const slug = events.find((event) => event.id === album.event_type_id)?.slug || "";
         setOrientation(ori);
         setLook(family);
-        await load(ori, family);
+        setEventSlug(slug);
+        const sheet = await load(ori, family, normSize(album.album_size));
+        await loadSets(slug, family, ori, sheet);
       } catch (e) {
         setError(e instanceof Error ? e.message : "Could not load the album");
         setLoading(false);
@@ -85,13 +130,25 @@ function GambitsInner() {
   async function chooseOrientation(next: "LANDSCAPE" | "PORTRAIT") {
     setOrientation(next);
     if (albumId) await updateAlbum(Number(albumId), { orientation: next });
-    await load(next, look);
+    const sheet = await load(next, look, size);
+    await loadSets(eventSlug, look, next, sheet);
+  }
+
+  async function chooseSize(nextSize: string) {
+    setSize(nextSize);
+    await loadSets(eventSlug, look, orientation, nextSize);
   }
 
   async function next() {
-    if (!albumId || !selected) throw new Error("Select a template from the catalog");
+    if (!albumId) throw new Error("Start an event first");
     if (size) await updateAlbum(Number(albumId), { album_size: size, orientation });
-    await selectTemplate(Number(albumId), selected.id);
+    if (sets.length) {
+      if (!setPick) throw new Error("Select a published template set");
+      await selectTemplate(Number(albumId), `set:${setPick}`);
+    } else {
+      if (!selected) throw new Error("Select a template from the catalog");
+      await selectTemplate(Number(albumId), selected.id);
+    }
     router.push(hrefFor("faces", albumId));
   }
 
@@ -103,8 +160,8 @@ function GambitsInner() {
       headline="Real PSD *spreads*, filtered your way."
       lede="Orientation first, then page size. Print specs stay locked at 300 dpi and 16-bit RGB. Every card is a catalog template, with the people and counts read from its slots."
       onNext={next}
-      nextDisabled={!selected}
-      meta={selected ? `${selected.style_type || "Template"} · ${cards.length} in this size` : `${cards.length} templates`}
+      nextDisabled={sets.length ? !setPick : !selected}
+      meta={sets.length ? `${sets.length} published sets` : selected ? `${selected.style_type || "Template"} · ${cards.length} in this size` : `${cards.length} templates`}
     >
       <div className="filters">
         <div className="fstep rv">
@@ -121,8 +178,8 @@ function GambitsInner() {
         <div className="fstep rv">
           <div className="fl"><b>2</b>Page size</div>
           <div className="seg">
-            {sizes.length === 0 ? <button type="button" disabled>No sizes</button> : sizes.map((s) => (
-              <button key={s} type="button" className={size === s ? "on" : ""} onClick={() => setSize(s)}>{s.replace("x", "×")}</button>
+            {(sizes.length ? sizes : size ? [size] : []).length === 0 ? <button type="button" disabled>No sizes</button> : (sizes.length ? sizes : [size]).map((s) => (
+              <button key={s} type="button" className={size === s ? "on" : ""} onClick={() => void chooseSize(s)}>{s.replace("x", "×")}</button>
             ))}
           </div>
         </div>
@@ -130,11 +187,46 @@ function GambitsInner() {
         <div className="fstep rv"><div className="fl"><b>4</b>Colour depth</div><div className="lockv">16-bit RGB</div></div>
       </div>
       <div className="sec-h">
-        <h2 className="h2">{size ? size.replace("x", "×") : "Catalog"} <span className="muted" style={{ fontSize: ".6em" }}>{cards.length} templates</span></h2>
+        <h2 className="h2">{size ? size.replace("x", "×") : "Catalog"} <span className="muted" style={{ fontSize: ".6em" }}>{sets.length ? `${sets.length} published` : `${cards.length} templates`}</span></h2>
         <span className="chip warm">Look: {look === "both" ? "Traditional + Candid" : look}</span>
       </div>
+      {sets.length ? (
+        <section data-testid="set-picker" style={{ marginBottom: 18 }}>
+          <div className="note" style={{ marginBottom: 12 }}>
+            Published sets for this category. The newest is selected. This is a choice, not an upload. Leave it and auto-fill still uses that newest set.
+          </div>
+          <div className="sheets">
+            {sets.map((set) => {
+              const newest = sets[0]?.id === set.id;
+              const slots = set.files.reduce((sum, file) => sum + (file.status === "accepted" ? file.slot_count : 0), 0);
+              return (
+                <button key={set.id} type="button" className={`card sheet tilt ${setPick === set.id ? "sel" : ""}`} data-testid="published-set" onClick={() => setSetPick(set.id)}>
+                  <div className="body">
+                    <h3>
+                      <span>{set.name}</span>
+                      {newest ? <span className="chip warm">Newest</span> : <span className="chip">Published</span>}
+                    </h3>
+                    <div className="specs">
+                      <span>{lookTitle(set.look)}</span>
+                      <span>{sizeLabel(set.size)}</span>
+                      <span>{set.orientation}</span>
+                      <span>v{set.version}</span>
+                      <span>{set.files.filter((file) => file.status === "accepted").length} sheets</span>
+                      <span>{slots} photo holes</span>
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      ) : (
+        <div className="note" data-testid="fallback-note" style={{ marginBottom: 16 }}>
+          No published template set for this event, look, orientation and size. Auto-fill uses the built-in library (atu).
+        </div>
+      )}
       {error ? <div className="note" style={{ marginBottom: 16 }}>{error}</div> : null}
-      {loading ? <p className="muted">Loading the catalog…</p> : cards.length === 0 ? (
+      {sets.length ? null : loading ? <p className="muted">Loading the catalog…</p> : cards.length === 0 ? (
         <div className="note">No templates in the catalog for this event, look, orientation and size. Sizes appear only when the catalog has them.</div>
       ) : (
         <div className="sheets">
