@@ -17,6 +17,7 @@ import {
 import { hrefFor } from "@/lib/flow";
 import { lookForApi, lookTitle, sizeLabel, TEMPLATE_SIZES } from "@/lib/templateCatalog";
 import { slotDisplayLabel } from "@/lib/slotRequirements";
+import { AuthThumb } from "@/components/thoranam/FileReport";
 
 function normSize(s?: string | null) {
   return (s || "").toLowerCase().replace(/×/g, "x").replace(/\s+/g, "");
@@ -63,6 +64,7 @@ function GambitsInner() {
   const [setPick, setSetPick] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const [view, setView] = useState<"library" | "sets">("sets");
 
   async function loadSets(slug: string, family: string, ori: string, sheet: string) {
     if (!slug || !sheet) {
@@ -82,7 +84,7 @@ function GambitsInner() {
     } catch (e) {
       setSets([]);
       setSetPick(null);
-      setError(e instanceof Error ? e.message : "Could not load published template sets");
+      setError("The studio sets could not be loaded. The built-in catalog still works.");
     }
   }
 
@@ -107,7 +109,7 @@ function GambitsInner() {
     } catch {
       setCatalog([]);
       setSize(nextSize);
-      setError("The built-in catalog is not reachable. Sizes come from the published template sets.");
+      setError("The built-in catalog could not be reached. Try again in a moment.");
     } finally {
       setLoading(false);
     }
@@ -139,7 +141,7 @@ function GambitsInner() {
         }
         await loadSets(slug, family, ori, sheet);
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Could not load the album");
+        setError("This album could not be opened. Reload to try again.");
         setLoading(false);
       }
     })();
@@ -176,7 +178,7 @@ function GambitsInner() {
   async function next() {
     if (!albumId) throw new Error("Start an event first");
     if (size) await updateAlbum(Number(albumId), { album_size: size, orientation });
-    if (sets.length) {
+    if (sets.length && view === "sets") {
       if (!setPick) throw new Error("Select a published template set");
       await selectTemplate(Number(albumId), `set:${setPick}`);
     } else {
@@ -186,16 +188,19 @@ function GambitsInner() {
     router.push(hrefFor("faces", albumId));
   }
 
+  const source = sets.length && view === "sets" ? "sets" : "library";
+  const pickedSet = sets.find((set) => set.id === setPick) || null;
+
   return (
     <FlowShell
       step="gambits"
       albumId={albumId}
       kicker="Step 04 · Gambits"
       headline="Real PSD *spreads*, filtered your way."
-      lede="Orientation first, then page size. Print specs stay locked at 300 dpi and 16-bit RGB. Every card is a catalog template, with the people and counts read from its slots."
+      lede="Orientation first, then page size. Print specs stay locked at 300 dpi and 16-bit RGB. Pick a studio set or any spread from the built-in catalog."
       onNext={next}
-      nextDisabled={sets.length ? !setPick : !selected}
-      meta={sets.length ? `${sets.length} published sets` : selected ? `${selected.style_type || "Template"} · ${cards.length} in this size` : `${cards.length} templates`}
+      nextDisabled={source === "sets" ? !setPick : !selected}
+      meta={source === "sets" ? (pickedSet ? pickedSet.name : "Choose a set") : selected ? templateName(selected, cards.indexOf(selected)) : `${cards.length} spreads`}
     >
       <div className="filters">
         <div className="fstep rv">
@@ -212,7 +217,7 @@ function GambitsInner() {
         <div className="fstep rv">
           <div className="fl"><b>2</b>Page size</div>
           <div className="seg">
-            {(sizes.length ? sizes : size ? [size] : []).length === 0 ? <button type="button" disabled>No sizes</button> : (sizes.length ? sizes : [size]).map((s) => (
+            {(sizes.length ? sizes : size ? [size] : []).length === 0 ? <span className="lockv">None for this look</span> : (sizes.length ? sizes : [size]).map((s) => (
               <button key={s} type="button" className={size === s ? "on" : ""} onClick={() => void chooseSize(s)}>{s.replace("x", "×")}</button>
             ))}
           </div>
@@ -220,90 +225,85 @@ function GambitsInner() {
         <div className="fstep rv"><div className="fl"><b>3</b>Resolution</div><div className="lockv">300 dpi</div></div>
         <div className="fstep rv"><div className="fl"><b>4</b>Colour depth</div><div className="lockv">16-bit RGB</div></div>
       </div>
-      <div className="sec-h">
-        <h2 className="h2">{size ? size.replace("x", "×") : "Catalog"} <span className="muted" style={{ fontSize: ".6em" }}>{sets.length ? `${sets.length} published` : `${cards.length} templates`}</span></h2>
-        <span className="chip warm">Look: {look === "both" ? "Traditional + Candid" : look}</span>
-      </div>
-      {sets.length ? (
-        <section data-testid="set-picker" style={{ marginBottom: 18 }}>
-          <div className="note" style={{ marginBottom: 12 }}>
-            Published sets for this category. The newest is selected. This is a choice, not an upload. Leave it and auto-fill still uses that newest set.
-          </div>
-          <div className="sheets">
-            {sets.map((set) => {
-              const newest = sets[0]?.id === set.id;
-              const slots = set.files.reduce((sum, file) => sum + (file.status === "accepted" ? file.slot_count : 0), 0);
-              return (
-                <button key={set.id} type="button" className={`card sheet tilt ${setPick === set.id ? "sel" : ""}`} data-testid="published-set" onClick={() => setSetPick(set.id)}>
-                  <div className="body">
-                    <h3>
-                      <span>{set.name}</span>
-                      {newest ? <span className="chip warm">Newest</span> : <span className="chip">Published</span>}
-                    </h3>
-                    <div className="specs">
-                      <span>{lookTitle(set.look)}</span>
-                      <span>{sizeLabel(set.size)}</span>
-                      <span>{set.orientation}</span>
-                      <span>v{set.version}</span>
-                      <span>{set.files.filter((file) => file.status === "accepted").length} sheets</span>
-                      <span>{slots} photo holes</span>
-                    </div>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </section>
-      ) : (
-        <div className="note" data-testid="fallback-note" style={{ marginBottom: 16 }}>
-          No published template set for this event, look, orientation and size. Auto-fill uses the built-in library (atu).
+
+      <div className="gb-head">
+        <div className="gb-source" role="tablist" aria-label="Template source">
+          <button type="button" role="tab" aria-selected={source === "library"} className={source === "library" ? "on" : ""} onClick={() => setView("library")}>
+            Built-in catalog <em>{cards.length}</em>
+          </button>
+          <button type="button" role="tab" aria-selected={source === "sets"} className={source === "sets" ? "on" : ""} disabled={!sets.length} onClick={() => setView("sets")} title={sets.length ? "" : "No studio set is published for this event, look and size yet"}>
+            Studio sets <em>{sets.length}</em>
+          </button>
         </div>
-      )}
-      {error ? <div className="note" style={{ marginBottom: 16 }}>{error}</div> : null}
-      {sets.length ? null : loading ? <p className="muted">Loading the catalog…</p> : cards.length === 0 ? (
-        <div className="note">No templates in the catalog for this event, look, orientation and size. Sizes appear only when the catalog has them.</div>
-      ) : (
-        <div className="sheets">
-          {cards.map((t) => {
-            const roles = Array.from(new Set((t.slots || []).flatMap((s) => s.must_include_roles || []))).slice(0, 4);
+        <span className="pill tone-busy">{look === "both" ? "Traditional + Candid" : look === "candid" ? "Candid" : "Traditional"}</span>
+      </div>
+      <p className="gb-note" data-testid="fallback-note">
+        {source === "sets"
+          ? "Studio sets are the PSDs your studio published for this category. The newest is selected, and auto-fill uses it."
+          : `${cards.length} spreads made for this event and look, in ${size ? size.replace("x", "×") : "this size"}. Pick one and auto-fill repeats its layout family across the album.`}
+      </p>
+      {error ? <div className="note state-error" role="alert" style={{ marginBottom: 16 }}>{error}</div> : null}
+
+      {source === "sets" ? (
+        <section data-testid="set-picker" className="gb-grid">
+          {sets.map((set) => {
+            const newest = sets[0]?.id === set.id;
+            const accepted = set.files.filter((file) => file.status === "accepted");
+            const holes = accepted.reduce((sum, file) => sum + file.slot_count, 0);
+            const thumb = accepted.find((file) => file.thumbnail_url)?.thumbnail_url;
             return (
-              <button key={t.id} type="button" className={`card sheet tilt ${picked === t.id ? "sel" : ""}`} onClick={() => setPicked(t.id)}>
-                <div className="sheen" />
-                <div className="spread">
-                  {t.preview_image_url ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={t.preview_image_url} alt="" />
-                  ) : <div style={{ background: "#ddd", height: "100%" }} />}
+              <button key={set.id} type="button" className={`gb-card ${setPick === set.id ? "sel" : ""}`} data-testid="published-set" onClick={() => setSetPick(set.id)}>
+                <div className="gb-pic">
+                  {thumb ? <AuthThumb url={thumb} alt="" className="gb-img" /> : <div className="gb-blank"><span>{accepted.length} spreads</span></div>}
+                  <i className="gb-fold" />
                 </div>
-                <div className="body">
-                  <h3>
-                    <span>{t.style_type || t.id}</span>
-                    <span className="chip ok" style={{ height: 24 }}>{t.sheet_count || t.slots?.length || "—"} from catalog</span>
-                  </h3>
-                  <div className="specs">
-                    {t.sheet_size ? <span>{t.sheet_size}</span> : null}
-                    <span>{t.orientation}</span>
-                    <span>{(t.slots || []).length} photo holes</span>
-                    {t.sheet_count ? <span>{t.sheet_count} sheets</span> : null}
-                    <span>300 dpi</span>
-                    <span>16-bit RGB</span>
-                  </div>
-                  {roles.length ? <p className="muted" style={{ margin: "8px 0 0", fontSize: 12.5 }}>Slots ask for {roles.join(", ")}</p> : null}
+                <div className="gb-body">
+                  <span className="rs-label">{newest ? "Newest · studio set" : "Studio set"} · v{set.version}</span>
+                  <b>{set.name}</b>
+                  <small>{lookTitle(set.look)} · {sizeLabel(set.size)} · {accepted.length} spreads · {holes} photo windows</small>
                 </div>
               </button>
             );
           })}
+        </section>
+      ) : loading ? (
+        <div className="gb-grid" aria-busy="true">
+          {Array.from({ length: 6 }, (_, i) => <div key={i} className="gb-card skel"><div className="gb-pic" /><div className="gb-body"><i /><i /></div></div>)}
+        </div>
+      ) : cards.length === 0 ? (
+        <div className="state empty-state">
+          <b>No spreads for this combination</b>
+          <span>The catalog has nothing for this event, look, orientation and size. Try the other orientation or the Traditional + Candid look.</span>
+        </div>
+      ) : (
+        <div className="gb-grid">
+          {cards.map((t, index) => (
+            <button key={t.id} type="button" className={`gb-card ${picked === t.id ? "sel" : ""}`} onClick={() => setPicked(t.id)}>
+              <div className="gb-pic">
+                {t.preview_image_url ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img className="gb-img" src={t.preview_image_url} alt="" loading={index < 6 ? "eager" : "lazy"} decoding="async" />
+                ) : <div className="gb-blank"><span>Preview coming</span></div>}
+                <i className="gb-fold" />
+                {picked === t.id ? <span className="look2-sel">Selected</span> : null}
+              </div>
+              <div className="gb-body">
+                <span className="rs-label">{templateLook(t)}</span>
+                <b>{templateName(t, index)}</b>
+                <small>{(t.sheet_size || size).replace("x", "×")} in · {String(t.orientation || orientation).toLowerCase()} · 300 dpi · 16-bit</small>
+              </div>
+            </button>
+          ))}
         </div>
       )}
-      {selected && (selected.slots || []).length > 0 ? (
+      {selected && source === "library" && (selected.slots || []).length > 0 ? (
         <div className="card pad" style={{ marginTop: 18 }}>
-          <h2 className="h2" style={{ fontSize: 26 }}>Slot content · {selected.style_type}</h2>
+          <h2 className="h2" style={{ fontSize: 26 }}>What the windows ask for</h2>
           <div className="chips" style={{ marginTop: 10 }}>
             {(selected.slots || []).map((s) => (
               <span key={`${s.sheet_index}-${s.slot_id}`} className="chip">
                 {slotDisplayLabel(s.slot_id, s.instruction_text)}
                 {s.must_include_roles?.length ? ` · ${s.must_include_roles.join(", ")}` : ""}
-                {s.min_faces != null ? ` · ${s.min_faces}${s.max_faces != null && s.max_faces !== s.min_faces ? `–${s.max_faces}` : ""} faces` : ""}
               </span>
             ))}
           </div>
@@ -313,6 +313,20 @@ function GambitsInner() {
   );
 }
 
+function templateName(t: AvailableTemplate, index: number) {
+  const tag = (t.style_tags || [])[0] || "";
+  const name = tag.split("·").pop()?.trim();
+  if (name) return name.replace(/\b\w/, (c) => c.toUpperCase());
+  if (t.style_type && !/^atu:|^[0-9a-f-]{20,}$/i.test(t.style_type)) return t.style_type;
+  return `Catalog spread ${String(index + 1).padStart(2, "0")}`;
+}
+
+function templateLook(t: AvailableTemplate) {
+  const tag = (t.style_tags || [])[0] || "";
+  const look = tag.includes("·") ? tag.split("·")[0].trim() : "";
+  return look || lookTitle(String(t.style_family || "traditional_candid"));
+}
+
 export default function TemplatesPage() {
-  return <Suspense fallback={<div className="page">Loading…</div>}><GambitsInner /></Suspense>;
+  return <Suspense fallback={<div className="page" />}><GambitsInner /></Suspense>;
 }
