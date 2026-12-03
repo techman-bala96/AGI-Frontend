@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { FlowShell } from "@/components/thoranam/FlowShell";
 import { listAlbumImages, listAlbumSheets, updateSlotAssignment, type AlbumSheet } from "@/lib/api";
 import { hrefFor } from "@/lib/flow";
+import { slotDisplayLabel } from "@/lib/slotRequirements";
 
 function TemplateInner() {
   const router = useRouter();
@@ -15,6 +16,7 @@ function TemplateInner() {
   const [slotId, setSlotId] = useState<number | null>(null);
   const [photoId, setPhotoId] = useState<number | null>(null);
   const [error, setError] = useState("");
+  const [crop, setCrop] = useState({ scale: 100, x: 0, y: 0 });
 
   async function load() {
     if (!albumId) return;
@@ -34,6 +36,17 @@ function TemplateInner() {
   }, [albumId]);
 
   const sheet = sheets[sheetIx];
+
+  async function saveCrop(next = crop, target = slotId) {
+    if (!target) return;
+    setCrop(next);
+    await updateSlotAssignment(target, { crop_data: next });
+  }
+
+  function nudge(partial: Partial<typeof crop>) {
+    const next = { ...crop, ...partial };
+    void saveCrop(next);
+  }
 
   async function place(target = slotId) {
     if (!target || !photoId) {
@@ -62,13 +75,16 @@ function TemplateInner() {
             <button type="button" className="fld" onClick={() => setSheetIx((n) => Math.max(0, n - 1))}>Prev sheet</button>
             <span className="fld">Sheet {sheetIx + 1} / {sheets.length}</span>
             <button type="button" className="fld" onClick={() => setSheetIx((n) => Math.min(sheets.length - 1, n + 1))}>Next sheet</button>
-            <button type="button" className="fld" onClick={() => void place()}>Place selected photo</button>
+            <button type="button" className="fld" onClick={() => void place()}>Place or swap photo</button>
+            <label className="fld">Move X <input aria-label="Move X" type="range" min={-40} max={40} value={crop.x} onChange={(e) => nudge({ x: Number(e.target.value) })} /></label>
+            <label className="fld">Move Y <input aria-label="Move Y" type="range" min={-40} max={40} value={crop.y} onChange={(e) => nudge({ y: Number(e.target.value) })} /></label>
+            <label className="fld">Scale <input aria-label="Scale" type="range" min={80} max={180} value={crop.scale} onChange={(e) => nudge({ scale: Number(e.target.value) })} /></label>
           </div>
           <div className="tools">
             <button type="button" className="on" aria-label="Frames">F</button>
           </div>
           <div className="canvas">
-            <div className="tspread" style={{ background: "#f3eee6", minHeight: 280 }}>
+            <div className="tspread" style={{ background: sheet.layout_json?.preview_url ? `#f3eee6 url(${String(sheet.layout_json.preview_url)}) center/cover` : "#f3eee6", minHeight: 280 }}>
               {sheet.slots.map((slot) => (
                 <button
                   key={slot.id}
@@ -79,9 +95,9 @@ function TemplateInner() {
                 >
                   {slot.preview_url ? (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={slot.preview_url} alt="" />
+                    <img src={slot.preview_url} alt="" style={slot.id === slotId ? { transform: `translate(${crop.x}%, ${crop.y}%) scale(${crop.scale / 100})` } : undefined} />
                   ) : null}
-                  <span className="hb">{slot.slot_id_in_layout}</span>
+                  <span className="hb">{slotDisplayLabel(slot.slot_id_in_layout, String(slot.instructions?.text || ""))}</span>
                 </button>
               ))}
             </div>

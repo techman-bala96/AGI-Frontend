@@ -12,6 +12,7 @@ import {
   type StyleFamilyFilter,
 } from "@/lib/api";
 import { hrefFor } from "@/lib/flow";
+import { slotDisplayLabel } from "@/lib/slotRequirements";
 
 function normSize(s?: string | null) {
   return (s || "").toLowerCase().replace(/×/g, "x").replace(/\s+/g, "");
@@ -174,7 +175,7 @@ function GambitsInner() {
           <div className="chips" style={{ marginTop: 10 }}>
             {(selected.slots || []).map((s) => (
               <span key={`${s.sheet_index}-${s.slot_id}`} className="chip">
-                {s.sheet_kind ? `${s.sheet_kind} · ` : ""}{s.slot_id}
+                {slotDisplayLabel(s.slot_id, s.instruction_text)}
                 {s.must_include_roles?.length ? ` · ${s.must_include_roles.join(", ")}` : ""}
                 {s.min_faces != null ? ` · ${s.min_faces}${s.max_faces != null && s.max_faces !== s.min_faces ? `–${s.max_faces}` : ""} faces` : ""}
               </span>

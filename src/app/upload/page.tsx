@@ -61,7 +61,7 @@ function UploadInner() {
       albumId={albumId}
       kicker="Step 07 · Album photos"
       headline="Bring in the *whole* shoot."
-      lede="Originals go straight to storage in chunks. The app keeps a light preview, so a large shoot does not have to sit in browser memory."
+      lede="Each photo is sent in parts. A light preview stays here, and the count updates when the file has landed."
       onNext={async () => { if (albumId) router.push(hrefFor("photo", albumId)); }}
       meta={`${images.length} photos stored`}
     >
@@ -80,7 +80,7 @@ function UploadInner() {
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={img.preview_url} alt={img.filename || ""} />
                 ) : <div style={{ background: "#2a2622", height: "100%" }} />}
-                <div className="st"><span>{img.status}</span><span style={{ color: "var(--leaf)" }}>✓</span></div>
+                <div className="st"><span>{img.status === "UPLOADED" || img.status === "READY" ? "Stored" : (img.status || "Stored").replace(/_/g, " ").toLowerCase()}</span><span style={{ color: "var(--leaf)" }}>✓</span></div>
               </div>
             ))}
           </div>

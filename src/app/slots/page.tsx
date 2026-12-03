@@ -12,6 +12,7 @@ import {
   type AlbumSheet,
 } from "@/lib/api";
 import { hrefFor } from "@/lib/flow";
+import { slotDisplayLabel } from "@/lib/slotRequirements";
 
 type Person = { id: number; label: string };
 type Level = "required" | "optional" | "off";
@@ -124,7 +125,7 @@ function SlotsInner() {
                   style={{ left: `${slot.x_pct || 0}%`, top: `${slot.y_pct || 0}%`, width: `${slot.width_pct || 10}%`, height: `${slot.height_pct || 10}%` }}
                   onClick={() => setActive(slot.id)}
                 >
-                  <b>{slot.slot_id_in_layout}</b>
+                  <b>{slotDisplayLabel(slot.slot_id_in_layout, briefOf(slot).text)}</b>
                 </button>
               ))}
             </div>
@@ -153,7 +154,7 @@ function SlotsInner() {
               return (
                 <div key={slot.id} className={`srow ${on ? "act" : ""}`}>
                   <h4>
-                    <button type="button" onClick={() => setActive(slot.id)}>{slot.slot_id_in_layout}</button>
+                    <button type="button" onClick={() => setActive(slot.id)}>{slotDisplayLabel(slot.slot_id_in_layout, b.text)}</button>
                     <span className="muted mono" style={{ fontSize: 11 }}>Sheet {sheet.order + 1}{b.kind ? ` · ${b.kind}` : ""}</span>
                   </h4>
                   <p className="muted" style={{ margin: "0 0 8px", fontSize: 13 }}>{b.text || "No catalog brief on this hole."}</p>

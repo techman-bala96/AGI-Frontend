@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { FlowShell } from "@/components/thoranam/FlowShell";
 import {
@@ -30,6 +30,16 @@ function VideoInner() {
   const [error, setError] = useState("");
   const [job, setJob] = useState<string>("");
   const [output, setOutput] = useState<string | null>(null);
+  const timelineRef = useRef(timeline);
+  timelineRef.current = timeline;
+
+  function commitTimeline(updater: (current: FilmTimeline) => FilmTimeline) {
+    setTimeline((current) => {
+      const next = updater(current);
+      timelineRef.current = next;
+      return next;
+    });
+  }
 
   async function load() {
     if (!albumId) return;
@@ -58,17 +68,20 @@ function VideoInner() {
       if (kind === "footage") await registerFootage(Number(albumId), file.name, up.key, file.type || "video/mp4");
       else await registerSong(Number(albumId), file.name, up.key, file.type || "audio/mpeg");
     }
-    await load();
+    const [f, s] = await Promise.all([listFootage(Number(albumId)), listSongs(Number(albumId))]);
+    setClips(f);
+    setSongs(s);
+    setActive((cur) => cur || f[0] || null);
   }
 
   function addClip(clip: MediaClip) {
-    setTimeline((t) => ({
+    commitTimeline((t) => ({
       ...t,
       clips: [...t.clips, { footage_id: clip.id, in_sec: 0, out_sec: clip.duration_sec ?? null, order: t.clips.length }],
     }));
   }
 
-  async function persist(next = timeline) {
+  async function persist(next = timelineRef.current) {
     if (!albumId) return;
     await saveFilm(Number(albumId), next);
   }
@@ -76,7 +89,7 @@ function VideoInner() {
   async function render() {
     if (!albumId) return;
     setError("");
-    await persist();
+    await persist(timelineRef.current);
     const started = await renderFilm(Number(albumId));
     setJob(`Render ${started.job_id} queued`);
     for (let i = 0; i < 40; i++) {
@@ -142,12 +155,12 @@ function VideoInner() {
                         in
                         <input type="number" value={c.in_sec} min={0} step={0.1} onChange={(e) => {
                           const in_sec = Number(e.target.value);
-                          setTimeline((t) => ({ ...t, clips: t.clips.map((x, n) => n === i ? { ...x, in_sec } : x) }));
+                          commitTimeline((t) => ({ ...t, clips: t.clips.map((x, n) => n === i ? { ...x, in_sec } : x) }));
                         }} style={{ width: 48, marginLeft: 4 }} />
                         out
                         <input type="number" value={c.out_sec ?? 0} min={0} step={0.1} onChange={(e) => {
                           const out_sec = Number(e.target.value);
-                          setTimeline((t) => ({ ...t, clips: t.clips.map((x, n) => n === i ? { ...x, out_sec } : x) }));
+                          commitTimeline((t) => ({ ...t, clips: t.clips.map((x, n) => n === i ? { ...x, out_sec } : x) }));
                         }} style={{ width: 48, marginLeft: 4 }} />
                       </label>
                     </div>
@@ -171,7 +184,7 @@ function VideoInner() {
           <div className="card pad">
             <h2 className="h2" style={{ fontSize: 22 }}>Songs</h2>
             {songs.map((s) => (
-              <button key={s.id} type="button" className="song" onClick={() => setTimeline((t) => ({ ...t, songs: [...t.songs, { song_id: s.id, start_sec: 0, volume_db: t.volumes.song ?? -6 }] }))}>
+              <button key={s.id} type="button" className="song" onClick={() => commitTimeline((t) => ({ ...t, songs: [...t.songs, { song_id: s.id, start_sec: 0, volume_db: t.volumes.song ?? -6 }] }))}>
                 <div>{s.filename}<small>Click to lay it on the timeline</small></div>
               </button>
             ))}
@@ -181,10 +194,10 @@ function VideoInner() {
             </label>
             <div className="sl">
               <span>Song volume</span>
-              <input type="range" min={-24} max={6} value={timeline.volumes.song ?? -6} onChange={(e) => setTimeline((t) => ({ ...t, volumes: { ...t.volumes, song: Number(e.target.value) } }))} />
+              <input type="range" min={-24} max={6} value={timeline.volumes.song ?? -6} onChange={(e) => commitTimeline((t) => ({ ...t, volumes: { ...t.volumes, song: Number(e.target.value) } }))} />
               <span className="v">{timeline.volumes.song ?? -6} dB</span>
             </div>
-            <button className="btn warm" type="button" style={{ width: "100%", marginTop: 12 }} onClick={() => void render()}>Render from originals</button>
+            <button className="btn warm" type="button" style={{ width: "100%", marginTop: 12 }} onClick={() => void render()}>Render the film</button>
             {job ? <p className="muted" style={{ marginTop: 8 }}>{job}</p> : null}
             {output ? <a className="btn primary" href={output} style={{ marginTop: 8 }}><span>Download film</span></a> : null}
           </div>

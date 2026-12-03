@@ -125,13 +125,24 @@ export function evaluateSlotMatches(
   });
 }
 
-/** Humanize PSD / layout slot ids for UI. */
+/** Humanize PSD / layout slot ids for UI. Never show raw slugs like slot-s00-cover-cover-couple-hero. */
 export function humanizeSlotLabel(slotIdInLayout: string): string {
-  const raw = (slotIdInLayout || "").replace(/[_-]+/g, " ").trim();
-  if (!raw) return "Slot";
-  const titled = raw.replace(/\b\w/g, (c) => c.toUpperCase());
-  if (/family|group/i.test(raw)) return titled.includes("Family") ? titled : `Family Group · ${titled}`;
-  return titled;
+  let raw = (slotIdInLayout || "").trim();
+  raw = raw.replace(/^slot[-_\s]*/i, "");
+  raw = raw.replace(/\bs\d{2}\b/gi, " ");
+  const words = raw
+    .split(/[^a-z0-9]+/i)
+    .map((w) => w.trim())
+    .filter(Boolean)
+    .filter((w, i, all) => all.findIndex((o) => o.toLowerCase() === w.toLowerCase()) === i);
+  if (!words.length) return "Photo hole";
+  return words.map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(" ");
+}
+
+export function slotDisplayLabel(id: string | undefined, instruction?: string | null): string {
+  const text = (instruction || "").trim();
+  if (text && !/^slot[-_]/i.test(text)) return text;
+  return humanizeSlotLabel(id || "");
 }
 
 export function isGroupSlot(slotIdInLayout: string): boolean {

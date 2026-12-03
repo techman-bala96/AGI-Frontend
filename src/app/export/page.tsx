@@ -107,7 +107,7 @@ function ExportInner() {
       albumId={albumId}
       kicker="Step 11 · Export"
       headline="Deliver the *album* and the film."
-      lede="Print files are rendered from the stored originals and the edits you saved. The film link is the render made from uploaded footage."
+      lede="Print files use the photos you placed and the edits you saved. The film link is the render made from uploaded footage."
       meta={status || "Not rendered"}
     >
       {error ? <div className="note" style={{ marginBottom: 12 }}>{error}</div> : null}

@@ -25,7 +25,7 @@ img{display:block;max-width:100%}
 .grad-text{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
 
 /* ===== shell ===== */
-.app{display:grid;grid-template-columns:var(--rail) 1fr;min-height:100dvh}
+.app{display:grid;grid-template-columns:var(--rail) minmax(0,1fr);min-height:100dvh;width:100%;max-width:100%;overflow-x:clip}
 .rail{position:sticky;top:0;height:100dvh;border-right:1px solid var(--line);background:linear-gradient(180deg,#171310,#120F0D);display:flex;flex-direction:column;padding:22px 18px 18px;overflow:auto}
 .lockup{display:flex;align-items:center;gap:12px}
 .lockup .mark{width:44px;height:44px;flex:none;color:var(--paper)}
@@ -72,7 +72,7 @@ img{display:block;max-width:100%}
 @keyframes sway{0%,100%{transform:rotate(7deg)}50%{transform:rotate(-7deg)}}
 
 .thread{display:none}
-.page{padding:34px 28px 28px;flex:1;min-height:0;outline:none;max-width:1500px;width:100%;overflow:auto}
+.page{padding:34px 28px 28px;flex:1;min-height:0;outline:none;max-width:1500px;width:100%;overflow-x:hidden;overflow-y:auto;clip-path:none}
 .stepbar{position:relative;flex:none;z-index:18;display:flex;align-items:center;gap:12px;padding:12px 28px calc(12px + env(safe-area-inset-bottom));background:#14110F;border-top:1px solid var(--line);}
 .stepbar .meta{font-size:12.5px;color:var(--muted);flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .btn{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:10px;height:46px;padding:0 20px;border-radius:999px;font-weight:600;font-size:14.5px;border:1px solid var(--line2);transition:transform .35s var(--ease),background .3s,border-color .3s;white-space:nowrap;overflow:hidden}
@@ -96,7 +96,7 @@ h2.h2{font-family:var(--serif);font-weight:400;font-size:clamp(26px,2.6vw,36px);
 .sec-h{display:flex;align-items:baseline;justify-content:space-between;gap:16px;margin-bottom:16px}
 .sec-h a{font-size:13px;color:var(--muted)}
 /* kinetic word reveal */
-.kw{display:inline-block;overflow:hidden;vertical-align:top;padding-bottom:.08em;margin:0 .28em -.08em 0}
+.kw{display:inline-block;overflow:hidden;vertical-align:top;padding:.02em .1em .14em;margin:0 .16em -.14em -.1em}
 .kw > span{display:inline-block;transform:translateY(110%);animation:rise .9s var(--ease) forwards;animation-delay:calc(var(--i)*55ms + 120ms)}
 @keyframes rise{to{transform:none}}
 
@@ -455,6 +455,8 @@ h2.h2{font-family:var(--serif);font-weight:400;font-size:clamp(26px,2.6vw,36px);
   .face{width:46px;height:46px}
   .upgrid{grid-template-columns:repeat(3,1fr);gap:6px}
   .editor{grid-template-columns:1fr;min-height:0}
+  .optbar{flex-wrap:wrap;overflow:visible;height:auto}
+  .hole .hb{font-size:9px;line-height:1.1;max-width:100%;overflow:hidden}
   .editor .tools{flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line);scrollbar-width:none}
   .editor .tools::-webkit-scrollbar{display:none}
   .editor .panels{grid-template-columns:1fr}
@@ -469,17 +471,20 @@ h2.h2{font-family:var(--serif);font-weight:400;font-size:clamp(26px,2.6vw,36px);
 }
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}.rv{opacity:1;transform:none;filter:none}}
 
-/* page transition: "fold-in" from the spine + toran sweep */
+/* Unfold plays on the view-transition snapshot only.
+   The live page never gets a clip-path, so headlines and cards are not cut. */
 ::view-transition-old(pg){animation:pgout .35s var(--ease-io) both}
-::view-transition-new(pg){animation:pgin .7s var(--ease) both}
+::view-transition-new(pg){animation:unfold .7s var(--ease) both}
 @keyframes pgout{to{opacity:0;transform:translateX(-2%) scale(.985);filter:blur(4px)}}
-@keyframes pgin{from{opacity:0;clip-path:inset(0 50% 0 50%);transform:scale(1.01)}to{opacity:1;clip-path:inset(0 0 0 0)}}
-.page{view-transition-name:pg}
-.page.enter{animation:pgin .8s var(--ease) both}
+@keyframes unfold{from{opacity:0;clip-path:inset(0 46% 0 46%)}to{opacity:1;clip-path:none}}
+@keyframes pgin{from{opacity:0}to{opacity:1}}
+.page{view-transition-name:pg;clip-path:none}
+.page.enter{animation:pgin .45s var(--ease) both;clip-path:none}
 @media (max-width:1100px){
   .toran .leafs{display:none}
-  @keyframes pgin{from{opacity:0;transform:translateX(14%);clip-path:none}to{opacity:1;transform:none;clip-path:none}}
-  @keyframes pgout{to{opacity:0;transform:translateX(-14%);clip-path:none}}
+  @keyframes unfold{from{opacity:0;transform:translateX(12%);clip-path:none}to{opacity:1;transform:none;clip-path:none}}
+  @keyframes pgout{to{opacity:0;transform:translateX(-12%);clip-path:none}}
+  .page{padding-bottom:calc(28px + env(safe-area-inset-bottom))}
 }
 .sheet .spread{animation:leanin .8s var(--ease) both}
 @keyframes leanin{from{opacity:0;transform:perspective(1200px) rotateX(16deg) translateY(28px)}}

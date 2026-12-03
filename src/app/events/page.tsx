@@ -50,7 +50,10 @@ function EventsInner() {
           const album = await getAlbum(Number(editId));
           setPicked(album.event_type_id);
           setTitle(album.title || "");
-        } else if (list[0]) setPicked(list[0].id);
+        } else {
+          const wedding = list.find((e) => normSlug(e.slug || e.name) === "wedding");
+          if (wedding) setPicked(wedding.id);
+        }
       } catch (e) {
         setError(e instanceof Error ? e.message : "Could not load events");
       } finally {
