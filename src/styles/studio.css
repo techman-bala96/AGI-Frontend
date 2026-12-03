@@ -540,3 +540,26 @@
 .fc-empty b{font-family:var(--serif);font-weight:400;font-size:26px;color:var(--paper);line-height:1.1}
 .fc-empty span{color:var(--muted);font-size:13px;max-width:380px;line-height:1.5}
 .fc-avatar{display:grid;place-items:center;font-family:var(--serif);font-size:22px;color:#1a0f08;background:linear-gradient(135deg,var(--turmeric),#E2462F)!important;border:0}
+
+/* ---------- round of fixes: wrap, bottom room, blanks, warnings ---------- */
+.person.fc-custom{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 12px}
+.person.fc-custom input{min-width:0;height:40px}
+.person.fc-custom .sel-role{min-width:0;width:100%}
+.person.fc-custom .btn{white-space:nowrap}
+@media (max-width:640px){
+  .person.fc-custom{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .person.fc-custom input{grid-column:1 / -1}
+  .person.fc-custom .btn{width:100%;justify-content:center}
+}
+@media (max-width:800px){
+  .page{padding-bottom:calc(120px + env(safe-area-inset-bottom))!important}
+}
+.gb-blank{flex-direction:column;gap:10px;background:radial-gradient(ellipse at 50% 40%,#2A241F,#17130F)!important}
+.gb-blank i{width:34px;height:34px;border-radius:50%;border:2px solid rgba(246,185,59,.25);border-top-color:var(--turmeric);animation:spin 1.1s linear infinite}
+.gb-blank span{color:var(--turmeric)!important}
+@keyframes spin{to{transform:rotate(360deg)}}
+.gb-pic{background:radial-gradient(ellipse at 50% 40%,#2A241F,#17130F)}
+.rs-badge.warn{display:inline-flex;align-items:center;gap:5px}
+.rs-badge.warn svg{width:11px;height:11px}
+.rs-badge.warn.cut{background:#E2462F;box-shadow:0 0 0 2px rgba(20,17,15,.85),0 6px 16px -4px rgba(226,70,47,.7);font-size:10px}
+@media (prefers-reduced-motion:reduce){.gb-blank i{animation:none}}

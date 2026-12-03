@@ -619,7 +619,7 @@ export function ReviewStudio({
                     {look.vignette > 0 ? <i className="review-vignette" style={{ opacity: look.vignette }} /> : null}
                     {look.grain > 0 ? <i className="review-grain" style={{ opacity: Math.min(0.55, look.grain) }} /> : null}
                     {doc.notes[id] ? <em className="rs-badge notes">Treatment</em> : null}
-                    {clearance != null && clearance < CROWN_MIN ? <em className="rs-badge warn" data-testid="crown-warning" title="The crop leaves too little room above the head.">Head tight</em> : null}
+                    {clearance != null && clearance < CROWN_MIN ? <em className={`rs-badge warn ${clearance < 0 ? "cut" : ""}`} data-testid="crown-warning" role="status" title={clearance < 0 ? "This crop cuts the top of a head. Move or scale the photo." : "The crop leaves too little room above the head."}><Icon name="warn" />{clearance < 0 ? "Head cut off" : "Head tight"}</em> : null}
                     {look.heal.map((dab, index) => (
                       <i key={`${dab.x}-${index}`} className="review-heal" style={{ left: `${dab.x}%`, top: `${dab.y}%`, width: dab.r * 2, height: dab.r * 2 }} />
                     ))}

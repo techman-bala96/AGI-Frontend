@@ -199,7 +199,7 @@ function VideoInner() {
           <div className="monitor" style={{ marginTop: 12 }}>
             {active?.playback_url ? <video src={active.playback_url} controls style={{ width: "100%", height: "100%", objectFit: "contain", background: "#000" }} /> : <div className="monitor-empty"><b>{active?.filename || "No clip selected"}</b><span>The picture sits here when a rush is chosen.</span></div>}
           </div>
-          <div className="timeline">
+          {timeline.clips.length ? <div className="timeline">
             <div className="trk"><span>V1</span>
               <div className="lane">
                 {timeline.clips.map((c, i) => (
@@ -221,7 +221,7 @@ function VideoInner() {
                 ))}
               </div>
             </div>
-          </div>
+          </div> : null}
           {(timeline.auto_notes || []).length ? <p className="muted" style={{ marginTop: 8 }}>{timeline.auto_notes?.join(" · ")}</p> : null}
         </div>
         <div className="side">

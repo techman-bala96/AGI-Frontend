@@ -17,7 +17,6 @@ import {
 
 const SOURCE_LABEL: Record<string, string> = {
   layer_name: "layer_name",
-  agib: "agib",
   geometry: "geometry",
   shape: "shape · needs briefing",
   empty: "empty · needs briefing",
@@ -40,7 +39,7 @@ function Field({ label, source, children }: { label: string; source?: string; ch
     <div className="rule-field">
       <div className="rule-lab">
         <span>{label}</span>
-        <span className={`src ${source === "ui" ? "ui" : source === "empty" || source === "shape" ? "need" : ""}`}>{sourceLabel(source)}</span>
+        {source === "agib" ? null : <span className={`src ${source === "ui" ? "ui" : source === "empty" || source === "shape" ? "need" : ""}`}>{sourceLabel(source)}</span>}
       </div>
       {children}
     </div>
