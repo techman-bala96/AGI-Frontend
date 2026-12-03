@@ -34,7 +34,7 @@ type SlotIn = {
   image_id?: number | null;
   status?: string;
   rotation?: number;
-  crop_data?: { x?: number; y?: number; width?: number; height?: number } | null;
+  crop_data?: { x?: number; y?: number; width?: number; height?: number; crop_region?: number[] } | null;
   edit_params?: Record<string, unknown> | null;
   instructions?: Record<string, unknown> | null;
 };
@@ -74,6 +74,23 @@ const TOOL_LABEL: Record<ToolId, string> = {
   frame: "Window",
   ground: "Paper",
 };
+
+/** The library places each photo with an exact window (normalised x, y, w, h) that keeps every head
+ *  whole. Show that window, not a centre crop of the whole photograph. */
+function cropStyle(crop: SlotIn["crop_data"]): React.CSSProperties {
+  const region = (crop as { crop_region?: number[] } | null | undefined)?.crop_region;
+  if (!Array.isArray(region) || region.length < 4 || !(region[2] > 0) || !(region[3] > 0)) return {};
+  const [x, y, w, h] = region.map(Number);
+  return {
+    position: "absolute",
+    maxWidth: "none",
+    objectFit: "fill",
+    width: `${100 / w}%`,
+    height: `${100 / h}%`,
+    left: `${(-100 * x) / w}%`,
+    top: `${(-100 * y) / h}%`,
+  };
+}
 
 function docFromSlots(slots: SlotIn[]): ReviewDoc {
   const photos: Record<string, PhotoEdit> = {};
@@ -606,6 +623,7 @@ export function ReviewStudio({
                         alt=""
                         draggable={false}
                         style={{
+                          ...cropStyle(slot?.crop_data),
                           filter: rendered[id] && !before ? undefined : cssFilter(look),
                           transform: `translate(${look.x}%, ${look.y}%) scale(${(look.flipX ? -1 : 1) * look.scale / 100}, ${(look.flipY ? -1 : 1) * look.scale / 100}) rotate(${look.rotate}deg)`,
                         }}
