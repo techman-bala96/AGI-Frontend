@@ -174,7 +174,7 @@ function FacesInner() {
             <input type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void onFile(f); }} />
           </label>
           <div className="person fc-custom" style={{ marginTop: 10 }}>
-            <input value={customName} placeholder="Custom name" aria-label="Custom name" onChange={(e) => setCustomName(e.target.value)} style={{ background: "transparent", border: 0, color: "inherit", width: "100%" }} />
+            <input value={customName} placeholder="Custom name" aria-label="Custom name" onChange={(e) => setCustomName(e.target.value)} className="fc-name" />
             <select className="sel-role" value={customRole} aria-label="Role" onChange={(e) => setCustomRole(e.target.value)}>
               <option value="">Custom</option>
               {roles.map((r) => <option key={r.key} value={r.key}>{r.label}</option>)}

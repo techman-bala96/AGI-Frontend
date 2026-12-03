@@ -563,3 +563,7 @@
 .rs-badge.warn svg{width:11px;height:11px}
 .rs-badge.warn.cut{background:#E2462F;box-shadow:0 0 0 2px rgba(20,17,15,.85),0 6px 16px -4px rgba(226,70,47,.7);font-size:10px}
 @media (prefers-reduced-motion:reduce){.gb-blank i{animation:none}}
+.person.fc-custom input.fc-name{width:100%;min-width:0;height:40px;padding:0 12px;border:1px solid var(--hair2);border-radius:10px;background:var(--ws2);color:var(--paper);font:400 14px var(--sans);outline:none}
+.person.fc-custom input.fc-name:focus{border-color:var(--turmeric)}
+.fc-name::placeholder{color:rgba(243,238,230,.5)}
+@media (max-width:640px){.person.fc-custom{grid-template-columns:minmax(0,1fr)}.person.fc-custom .sel-role,.person.fc-custom .btn{width:100%;justify-self:stretch}}
