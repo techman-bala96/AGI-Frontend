@@ -123,7 +123,7 @@ function TemplateInner() {
             <button type="button" className="on" aria-label="Frames">F</button>
           </div>
           <div className="canvas">
-            <div className="tspread" style={{ background: "#F3EEE6", minHeight: 280 }}>
+            <div className="tspread" style={{ background: "#F3EEE6" }}>
               {sheet.slots.map((slot) => (
                 <button
                   key={slot.id}

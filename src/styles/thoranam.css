@@ -412,6 +412,9 @@ h2.h2{font-family:var(--serif);font-weight:400;font-size:clamp(26px,2.6vw,36px);
   .filters{grid-template-columns:1fr 1fr}
   .two,.slotwrap{grid-template-columns:1fr}
   .editor{grid-template-columns:52px 1fr;grid-template-rows:auto auto auto}
+  .optbar{flex-wrap:wrap;overflow:visible;height:auto;row-gap:8px}
+  .optbar .fld{flex:1 1 210px;max-width:100%;min-width:0}
+  .optbar .fld input[type=range]{flex:1 1 88px;width:88px;min-width:72px;max-width:100%}
   .editor .panels{grid-column:1/-1;border-left:0;border-top:1px solid var(--line);display:grid;grid-template-columns:1fr 1fr}
   .film{grid-column:1/-1}
   .exp{grid-template-columns:1fr}
@@ -529,11 +532,16 @@ nextjs-portal,[data-nextjs-dev-tools-button],#next-logo{display:none!important}
   .page:has(.editor) .ph{margin-bottom:8px}
   .editor{display:flex;flex-direction:column;min-height:0;max-height:calc(100dvh - 150px)}
   .editor .canvas{order:-1;flex:1 1 auto;min-height:220px;max-height:48dvh}
+  .editor{overflow:visible;max-height:none}
+  .editor .canvas,.canvas{overflow:visible;max-height:none;min-height:0;padding:8px}
   .editor .canvas canvas{max-height:44dvh;width:100%;height:auto}
-  .editor .tspread{width:100%;max-height:44dvh}
+  .tspread,.editor .tspread{width:100%;max-width:100%;min-height:0;max-height:none;height:auto}
   .hole .hb{display:none}
 }
 .who{letter-spacing:0}
+@media (max-width:640px){
+  .page{padding-bottom:48px}
+}
 @media (min-width:641px){
   .brief{display:grid;grid-template-columns:1fr 1fr;gap:8px}
   .brief .fld{color:var(--paper)}

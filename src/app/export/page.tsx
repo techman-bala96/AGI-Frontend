@@ -36,6 +36,7 @@ function ExportInner() {
   const [status, setStatus] = useState("");
   const [checks, setChecks] = useState<Array<{ ok: boolean; label: string }>>([]);
   const [error, setError] = useState("");
+  const [filmLine, setFilmLine] = useState("Rendered on the video step from the footage and songs you uploaded.");
   const [album, setAlbum] = useState<Record<string, unknown> | null>(null);
 
   async function refresh() {
@@ -60,6 +61,11 @@ function ExportInner() {
       { ok: clips.length === 0 || Boolean(films.some((j) => j.status === "COMPLETED")), label: clips.length ? `${clips.length} footage clips uploaded` : "No footage uploaded" },
       { ok: songs.length > 0 || Boolean(filmEdit?.music_id), label: songs.length ? `${songs.length} songs uploaded` : filmEdit?.music_id ? "In-app music bed is in use" : "No songs uploaded" },
     ]);
+    setFilmLine(
+      filmEdit?.music_id
+        ? "Rendered on the video step from the footage you uploaded, with the in-app music bed."
+        : "Rendered on the video step from the footage and songs you uploaded.",
+    );
     const ready = [...jobs].reverse().find((j) => j.status === "COMPLETED" && j.output_pdf_url);
     setPdf(ready?.output_pdf_url || null);
     const movie = [...films].reverse().find((j) => j.status === "COMPLETED" && j.output_url);
@@ -134,7 +140,7 @@ function ExportInner() {
         <div className="card rv">
           <div className="pad">
             <div className="sec-h"><h2 className="h2">Finished film</h2></div>
-            <p className="muted">Rendered on the video step from the footage and songs you uploaded.</p>
+            <p className="muted">{filmLine}</p>
             <div style={{ display: "flex", gap: 10, marginTop: 16 }}>
               {film ? <a className="btn primary" href={film}><span>Download film</span></a> : <span className="chip">No film render yet</span>}
             </div>
