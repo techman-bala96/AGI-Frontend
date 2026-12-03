@@ -13,6 +13,21 @@ import {
   triggerRender,
 } from "@/lib/api";
 
+function humanStatus(raw: string) {
+  const known: Record<string, string> = {
+    CONFIGURING: "Setting up",
+    CONFIGURING_TEMPLATE_SELECTED: "Template selected",
+    READY_FOR_AUTO_FILL: "Ready to fill",
+    AUTO_FILL_RUNNING: "Filling spreads",
+    AUTO_FILLED: "Spreads filled",
+    RENDER_RUNNING: "Rendering",
+    READY: "Ready",
+    FAILED: "Needs attention",
+  };
+  if (!raw) return "Not rendered";
+  return known[raw] || raw.replaceAll("_", " ").toLowerCase();
+}
+
 function ExportInner() {
   const albumId = useSearchParams().get("albumId");
   const [pdf, setPdf] = useState<string | null>(null);
@@ -106,7 +121,7 @@ function ExportInner() {
               <div><span>Resolution</span><b className="mono">300 dpi</b></div>
               <div><span>Depth</span><b className="mono">16-bit</b></div>
               <div><span>Look</span><b className="mono">{String(album?.style_family || "—")}</b></div>
-              <div><span>Status</span><b className="mono">{status || "—"}</b></div>
+              <div><span>Status</span><b className="mono">{humanStatus(status)}</b></div>
             </div>
             <div style={{ display: "flex", gap: 10, marginTop: 16, flexWrap: "wrap" }}>
               <button className="btn primary" type="button" onClick={() => void renderPdf()}><span>Render print files</span></button>

@@ -8,11 +8,25 @@ import { hrefFor } from "@/lib/flow";
 
 type EventRow = { id: number; name: string; slug?: string; description?: string | null };
 
-function bucket(name: string): string {
-  if (/wedding|reception|engagement|muhurtham|nichaya|nikah/i.test(name)) return "Wedding & rituals";
-  if (/baby|maternity|birthday|naming|annapras|valaik|seemanth|house|upanayan|retirement|anniversary/i.test(name)) return "Family";
-  if (/corporate|school|college|convocation/i.test(name)) return "Work";
-  return "Other";
+/** The 13 events the product ships. Extra API types stay hidden until the owner adds them. */
+const PRODUCT_EVENTS: Array<{ slug: string; title: string; blurb: string; group: string }> = [
+  { slug: "wedding", title: "Wedding", blurb: "Muhurtham, thali, saptapadi", group: "Wedding & rituals" },
+  { slug: "reception", title: "Reception", blurb: "Stage, couple, families", group: "Wedding & rituals" },
+  { slug: "engagement", title: "Engagement", blurb: "Nichayathartham · ring ceremony", group: "Wedding & rituals" },
+  { slug: "baby-shower", title: "Baby shower", blurb: "Godh bharai · seemantham", group: "Family" },
+  { slug: "valaikappu", title: "Valaikappu", blurb: "South Indian baby shower", group: "Family" },
+  { slug: "birthday", title: "Birthday", blurb: "First birthday to sixtieth", group: "Milestones" },
+  { slug: "corporate", title: "Corporate", blurb: "Conferences, launches, awards", group: "Corporate" },
+  { slug: "maternity", title: "Maternity", blurb: "Pre-arrival shoot", group: "Family" },
+  { slug: "retirement", title: "Retirement", blurb: "Farewell and felicitation", group: "Milestones" },
+  { slug: "upanayanam", title: "Upanayanam", blurb: "Sacred thread ceremony", group: "Family" },
+  { slug: "housewarming", title: "Housewarming", blurb: "Griha pravesam", group: "Family" },
+  { slug: "anniversary", title: "Anniversary", blurb: "Silver, golden, every year", group: "Milestones" },
+  { slug: "annaprasanam", title: "Annaprasanam", blurb: "First rice ceremony", group: "Family" },
+];
+
+function normSlug(value: string) {
+  return value.toLowerCase().replace(/[\s_]+/g, "-");
 }
 
 function EventsInner() {
@@ -45,18 +59,24 @@ function EventsInner() {
     })();
   }, [editId]);
 
-  const chips = ["All", ...Array.from(new Set(events.map((e) => bucket(e.name))))];
-  const shown = useMemo(() => {
-    return events.filter((e) => {
-      const hit = !q || `${e.name} ${e.description || ""}`.toLowerCase().includes(q.toLowerCase());
-      const group = filter === "All" || bucket(e.name) === filter;
-      return hit && group;
+  const catalog = useMemo(() => {
+    return PRODUCT_EVENTS.flatMap((product) => {
+      const hit = events.find((e) => normSlug(e.slug || "") === product.slug || normSlug(e.name) === product.slug);
+      if (!hit) return [];
+      return [{ ...product, id: hit.id, name: hit.name }];
     });
-  }, [events, q, filter]);
+  }, [events]);
+  const chips = ["All", ...Array.from(new Set(PRODUCT_EVENTS.map((e) => e.group)))];
+  const shown = useMemo(() => {
+    return catalog.filter((e) => {
+      const hit = !q || `${e.title} ${e.name} ${e.blurb}`.toLowerCase().includes(q.toLowerCase());
+      return hit && (filter === "All" || e.group === filter);
+    });
+  }, [catalog, q, filter]);
 
   async function next() {
     if (!picked) throw new Error("Choose an event");
-    const name = events.find((e) => e.id === picked)?.name || "Event";
+    const name = catalog.find((e) => e.id === picked)?.name || "Event";
     const albumTitle = title.trim() || `${name} album`;
     if (editId) {
       await updateAlbum(Number(editId), { title: albumTitle, event_type_id: picked });
@@ -79,10 +99,10 @@ function EventsInner() {
       albumId={editId}
       kicker="Step 02 · Event"
       headline="Which *event* are we making?"
-      lede="Every event type your studio has published. The event sets the catalog, the face roles and the slot briefs."
+      lede="Thirteen Indian events. The one you pick sets the catalog, the face roles and the slot briefs."
       onNext={next}
       nextDisabled={!picked || loading}
-      meta={events.find((e) => e.id === picked)?.name || "Choose an event"}
+      meta={catalog.find((e) => e.id === picked)?.title || "Choose an event"}
     >
       {error ? <p className="note">{error}</p> : null}
       <div className="toolbar">
@@ -90,7 +110,7 @@ function EventsInner() {
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder={`Search ${events.length} events`}
+            placeholder={`Search ${catalog.length || 13} events`}
             aria-label="Search events"
             style={{ background: "transparent", border: 0, color: "inherit", outline: "none", width: "100%" }}
           />
@@ -117,15 +137,15 @@ function EventsInner() {
             <button
               key={e.id}
               type="button"
-              className={`card ev tilt rv ${picked === e.id ? "sel" : ""}`}
+              className={`card ev tilt ${picked === e.id ? "sel" : ""}`}
               onClick={() => setPicked(e.id)}
             >
               <div className="art" style={{ ["--bg" as string]: "radial-gradient(circle at 80% 10%, rgba(246,185,59,.28), transparent 55%), #2a211c" }} />
               {picked === e.id ? <div className="check">✓</div> : null}
               <div className="sheen" />
               <div className="body">
-                <h3>{e.name}</h3>
-                <p>{e.description || bucket(e.name)}</p>
+                <h3>{e.title}</h3>
+                <p>{e.blurb}</p>
               </div>
             </button>
           ))}

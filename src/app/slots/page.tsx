@@ -114,8 +114,8 @@ function SlotsInner() {
       ) : null}
       {current ? (
         <div className="slotwrap">
-          <div className="rv">
-            <div className="spreadbig" style={{ background: "#2a2622" }}>
+          <div>
+            <div className="spreadbig" style={{ background: "#efe8dc", border: "1px solid rgba(243,238,230,.2)" }}>
               {flat.filter((x) => x.sheet.id === current.sheet.id).map(({ slot }) => (
                 <button
                   key={slot.id}
@@ -146,22 +146,37 @@ function SlotsInner() {
               })()}
             </div>
           </div>
-          <div className="rv">
-            <div className="srow act">
-              <h4><span>{current.slot.slot_id_in_layout}</span><span className="muted mono" style={{ fontSize: 11 }}>Sheet {current.sheet.order + 1}</span></h4>
-              {people.length === 0 ? <p className="muted">Register faces first. Only those people can be Required or Optional.</p> : people.map((p) => {
-                const level = levels[`${current.slot.id}:${p.id}`] || "off";
-                return (
-                  <div key={p.id} className="pp" style={{ marginBottom: 8 }}>
-                    <span>{p.label}</span>
-                    <span className="tri">
-                      <button type="button" className={level === "required" ? "r" : ""} onClick={() => setLevel(current.slot.id, p.id, level === "required" ? "off" : "required")}>Required</button>
-                      <button type="button" className={level === "optional" ? "o" : ""} onClick={() => setLevel(current.slot.id, p.id, level === "optional" ? "off" : "optional")}>Optional</button>
-                    </span>
+          <div style={{ maxHeight: "70dvh", overflow: "auto" }}>
+            {flat.map(({ sheet, slot }) => {
+              const b = briefOf(slot);
+              const on = slot.id === current.slot.id;
+              return (
+                <div key={slot.id} className={`srow ${on ? "act" : ""}`}>
+                  <h4>
+                    <button type="button" onClick={() => setActive(slot.id)}>{slot.slot_id_in_layout}</button>
+                    <span className="muted mono" style={{ fontSize: 11 }}>Sheet {sheet.order + 1}{b.kind ? ` · ${b.kind}` : ""}</span>
+                  </h4>
+                  <p className="muted" style={{ margin: "0 0 8px", fontSize: 13 }}>{b.text || "No catalog brief on this hole."}</p>
+                  <div className="chips" style={{ marginBottom: 8 }}>
+                    {b.roles.map((r) => <span key={r} className="chip req">{r}</span>)}
+                    {b.min != null ? <span className="chip">{String(b.min)}{b.max != null ? `–${String(b.max)}` : ""} faces</span> : null}
                   </div>
-                );
-              })}
-            </div>
+                  {on ? people.map((p) => {
+                    const level = levels[`${slot.id}:${p.id}`] || "off";
+                    return (
+                      <div key={p.id} className="pp" style={{ marginBottom: 8 }}>
+                        <span>{p.label}</span>
+                        <span className="tri">
+                          <button type="button" className={level === "required" ? "r" : ""} onClick={() => setLevel(slot.id, p.id, level === "required" ? "off" : "required")}>Required</button>
+                          <button type="button" className={level === "optional" ? "o" : ""} onClick={() => setLevel(slot.id, p.id, level === "optional" ? "off" : "optional")}>Optional</button>
+                        </span>
+                      </div>
+                    );
+                  }) : null}
+                </div>
+              );
+            })}
+            {people.length === 0 ? <p className="muted">Register faces first. Only those people can be marked Required or Optional.</p> : null}
             <div className="note">Rules are saved when you continue to album photo upload.</div>
           </div>
         </div>

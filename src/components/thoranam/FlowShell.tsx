@@ -235,10 +235,6 @@ export function FlowShell({
               return items;
             })}
           </ul>
-          <div className="rail-foot">
-            <span className="dot" />
-            Originals go straight to storage
-          </div>
         </aside>
       )}
       <div className="main">

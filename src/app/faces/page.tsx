@@ -27,6 +27,8 @@ function FacesInner() {
   const [people, setPeople] = useState<Identity[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [customName, setCustomName] = useState("");
+  const [customRole, setCustomRole] = useState("");
 
   async function refresh() {
     if (!albumId) return;
@@ -110,6 +112,23 @@ function FacesInner() {
     }
   }
 
+  async function registerCustom() {
+    if (!albumId || !customName.trim()) return;
+    setBusy(true);
+    setError("");
+    try {
+      const role = roles.find((r) => r.key === customRole);
+      const label = role ? `${customName.trim()} · ${role.label}` : customName.trim();
+      await createIdentity(Number(albumId), label);
+      setCustomName("");
+      await refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not register");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <FlowShell
       step="faces"
@@ -143,6 +162,14 @@ function FacesInner() {
             <div className="muted" style={{ fontSize: 13 }}>JPG or PNG · faces are detected on the server</div>
             <input type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void onFile(f); }} />
           </label>
+          <div className="person" style={{ marginTop: 10 }}>
+            <input value={customName} placeholder="Custom name" aria-label="Custom name" onChange={(e) => setCustomName(e.target.value)} style={{ background: "transparent", border: 0, color: "inherit", width: "100%" }} />
+            <select className="sel-role" value={customRole} aria-label="Role" onChange={(e) => setCustomRole(e.target.value)}>
+              <option value="">Custom</option>
+              {roles.map((r) => <option key={r.key} value={r.key}>{r.label}</option>)}
+            </select>
+            <button className="btn" type="button" disabled={busy || !customName.trim()} onClick={() => void registerCustom()}>Register</button>
+          </div>
           {faces.map((f, i) => (
             <div key={i} className="person" style={{ marginTop: 10 }}>
               <div />

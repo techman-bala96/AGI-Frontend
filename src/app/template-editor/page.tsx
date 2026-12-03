@@ -57,7 +57,7 @@ function TemplateInner() {
     >
       {error ? <div className="note" style={{ marginBottom: 12 }}>{error}</div> : null}
       {!sheet ? <div className="note">Select a catalog template before editing spreads.</div> : (
-        <div className="editor rv" style={{ gridTemplateRows: "auto 1fr auto" }}>
+        <div className="editor" style={{ gridTemplateRows: "auto minmax(320px, 1fr) auto", minHeight: 560 }}>
           <div className="optbar">
             <button type="button" className="fld" onClick={() => setSheetIx((n) => Math.max(0, n - 1))}>Prev sheet</button>
             <span className="fld">Sheet {sheetIx + 1} / {sheets.length}</span>
@@ -68,7 +68,7 @@ function TemplateInner() {
             <button type="button" className="on" aria-label="Frames">F</button>
           </div>
           <div className="canvas">
-            <div className="tspread">
+            <div className="tspread" style={{ background: "#f3eee6", minHeight: 280 }}>
               {sheet.slots.map((slot) => (
                 <button
                   key={slot.id}

@@ -140,7 +140,7 @@ function GambitsInner() {
           {cards.map((t) => {
             const roles = Array.from(new Set((t.slots || []).flatMap((s) => s.must_include_roles || []))).slice(0, 4);
             return (
-              <button key={t.id} type="button" className={`card sheet tilt rv ${picked === t.id ? "sel" : ""}`} onClick={() => setPicked(t.id)}>
+              <button key={t.id} type="button" className={`card sheet tilt ${picked === t.id ? "sel" : ""}`} onClick={() => setPicked(t.id)}>
                 <div className="sheen" />
                 <div className="spread">
                   {t.preview_image_url ? (
