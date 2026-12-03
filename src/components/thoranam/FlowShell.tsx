@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { getAlbum, me } from "@/lib/api";
@@ -252,7 +253,7 @@ export function FlowShell({
             </div>
           )}
           <span className="tb-sp" />
-          {role === "ADMIN" ? <a className="btn" href="/admin/template-sets" style={{ height: 38 }}>Template sets</a> : null}
+          {role === "ADMIN" ? <Link className="btn" href="/admin/template-sets" style={{ height: 38 }}>Template sets</Link> : null}
           <button className="icbtn" type="button" aria-label="Account" onClick={() => router.push("/login")} title="Account">
             <span className="avatar" style={{ width: 38, height: 38 }}>{initials}</span>
           </button>

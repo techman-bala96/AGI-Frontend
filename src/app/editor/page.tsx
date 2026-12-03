@@ -29,11 +29,11 @@ function EditorInner() {
   const [at, setAt] = useState(0);
   const [strokes, setStrokes] = useState<Stroke[]>([]);
   const [error, setError] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(Boolean(albumId));
   const [saved, setSaved] = useState(false);
 
   useEffect(() => {
-    if (!albumId) { setLoading(false); return; }
+    if (!albumId) return;
     listAlbumImages(Number(albumId)).then((list) => {
       const rejected = (img: { cull_status?: string | null; filename?: string }) =>
         img.cull_status === "rejected" || img.cull_status === "culled" || /blurry/i.test(img.filename || "");

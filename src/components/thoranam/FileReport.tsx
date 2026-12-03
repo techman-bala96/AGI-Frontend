@@ -7,6 +7,7 @@ export function AuthThumb({ url, alt, className = "thumb" }: { url: string | nul
   const [src, setSrc] = useState<string | null>(null);
   useEffect(() => {
     if (!url) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setSrc(null);
       return;
     }

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { me } from "@/lib/api";
@@ -36,8 +37,8 @@ export function AdminShell({
         <header className="topbar">
           <Lockup href="/admin/template-sets" />
           <nav className="admin-nav" aria-label="Template sets">
-            <a href="/admin/template-sets">Sets</a>
-            <a href="/admin/template-sets/new">Upload</a>
+            <Link href="/admin/template-sets">Sets</Link>
+            <Link href="/admin/template-sets/new">Upload</Link>
             <a href="/dashboard">Studio</a>
           </nav>
           <span className="tb-sp" />

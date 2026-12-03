@@ -16,10 +16,11 @@ export default function AdminTemplateSetsPage() {
 
   useEffect(() => {
     let cancel = false;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setLoading(true);
     listAdminTemplateSets(filters)
       .then((rows) => { if (!cancel) { setSets(rows); setError(""); } })
-      .catch((e) => { if (!cancel) setError(e instanceof Error ? e.message : "Could not list template sets"); })
+      .catch((e) => { if (!cancel) setError("The template sets could not be listed. Reload to try again."); })
       .finally(() => { if (!cancel) setLoading(false); });
     return () => { cancel = true; };
   }, [filters]);
