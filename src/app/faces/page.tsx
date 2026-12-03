@@ -147,14 +147,20 @@ function FacesInner() {
       }}
       meta={`${people.length} registered`}
     >
-      {error ? <div className="note" style={{ marginBottom: 14 }}>{error}</div> : null}
+      {error ? <div className="note state-error" role="alert" style={{ marginBottom: 14 }}>{error}</div> : null}
       <div className="two">
         <div className="rv">
           <div className="detect">
             {preview ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={preview} alt="Uploaded group" />
-            ) : <div style={{ minHeight: 220 }} />}
+            ) : (
+              <div className="fc-empty">
+                <svg viewBox="0 0 48 48" width="40" height="40" fill="none" stroke="currentColor" strokeWidth="1.4"><circle cx="24" cy="19" r="8" /><path d="M8 42c2-9 8-13 16-13s14 4 16 13" /><path d="M6 14V6h8M42 14V6h-8M6 34v8h8M42 34v8h-8" /></svg>
+                <b>Add one photo with the key people</b>
+                <span>Faces are found for you. Name each one, and only those people can be required in a window.</span>
+              </div>
+            )}
             {busy ? <div className="scan" /> : null}
             {faces.map((f, i) => (
               <div key={i} className="fbox" style={{ left: `${f.x * 100}%`, top: `${f.y * 100}%`, width: `${f.width * 100}%`, height: `${f.height * 100}%` }}>
@@ -197,10 +203,10 @@ function FacesInner() {
             <span className="chip ok">{people.length} people</span>
           </div>
           <div className="reg">
-            {people.length === 0 ? <p className="muted">Nobody registered yet.</p> : people.map((p) => (
+            {people.length === 0 ? <p className="muted" style={{ margin: 0, fontSize: 13 }}>Nobody is registered yet. Add a photo and name the faces it finds.</p> : people.map((p) => (
               <div key={p.id} className="person">
-                <div className="face" style={{ background: "var(--ink4)" }} />
-                <div><b>{p.label}</b><small>{p.has_centroid ? "Sample stored" : "No sample yet"}</small></div>
+                <div className="face fc-avatar" aria-hidden>{p.label.trim().charAt(0).toUpperCase()}</div>
+                <div><b>{p.label}</b><small>{[p.role_key ? p.role_key.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()) : "", p.has_centroid ? "Sample stored" : "No sample yet"].filter(Boolean).join(" · ")}</small></div>
               </div>
             ))}
           </div>
@@ -211,5 +217,5 @@ function FacesInner() {
 }
 
 export default function FacesPage() {
-  return <Suspense fallback={<div className="page">Loading…</div>}><FacesInner /></Suspense>;
+  return <Suspense fallback={<div className="page" />}><FacesInner /></Suspense>;
 }

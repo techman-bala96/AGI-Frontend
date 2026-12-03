@@ -534,3 +534,9 @@
   .ed-side{order:4;border-left:0;border-top:1px solid var(--hair);overflow:visible}
   .ed-top .rs-sep{display:none}
 }
+
+/* ---------- faces ---------- */
+.fc-empty{min-height:260px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:28px;text-align:center;color:var(--turmeric);background:radial-gradient(ellipse at 50% 40%,#1A1715,#0E0C0B)}
+.fc-empty b{font-family:var(--serif);font-weight:400;font-size:26px;color:var(--paper);line-height:1.1}
+.fc-empty span{color:var(--muted);font-size:13px;max-width:380px;line-height:1.5}
+.fc-avatar{display:grid;place-items:center;font-family:var(--serif);font-size:22px;color:#1a0f08;background:linear-gradient(135deg,var(--turmeric),#E2462F)!important;border:0}
