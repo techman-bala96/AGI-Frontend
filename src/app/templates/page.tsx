@@ -94,12 +94,11 @@ function GambitsInner() {
     setError("");
     let nextSize = normSize(preferredSize);
     try {
-      const list = await getAvailableTemplates(Number(albumId), {
-        orientation: ori,
-        style_family: family,
-        resolution_dpi: 300,
-        bit_depth: 16,
-        color_mode: "RGB",
+      const query = { orientation: ori, style_family: family, resolution_dpi: 300, bit_depth: 16, color_mode: "RGB" } as const;
+      // The catalog service can be busy drawing previews; one quiet retry before showing an error.
+      const list = await getAvailableTemplates(Number(albumId), query).catch(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 2500));
+        return getAvailableTemplates(Number(albumId), query);
       });
       setCatalog(list);
       const sizes = Array.from(new Set(list.map((t) => normSize(t.sheet_size)).filter(Boolean)));
@@ -282,7 +281,7 @@ function GambitsInner() {
               <div className="gb-pic">
                 {t.preview_image_url ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img className="gb-img" src={t.preview_image_url} alt="" loading={index < 6 ? "eager" : "lazy"} decoding="async" onLoad={(e) => { if (e.currentTarget.naturalWidth < 40) e.currentTarget.style.display = "none"; }} onError={(e) => { e.currentTarget.style.display = "none"; }} />
+                  <img className="gb-img" src={t.preview_image_url} alt="" loading={index < 3 ? "eager" : "lazy"} decoding="async" onLoad={(e) => { if (e.currentTarget.naturalWidth < 40) e.currentTarget.style.display = "none"; }} onError={(e) => { e.currentTarget.style.display = "none"; }} />
                 ) : <div className="gb-blank"><i /><span>Preview building</span></div>}
                 <i className="gb-fold" />
                 {picked === t.id ? <span className="look2-sel">Selected</span> : null}
