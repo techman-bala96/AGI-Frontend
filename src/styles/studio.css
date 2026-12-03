@@ -338,7 +338,7 @@
 .gb-card{display:flex;flex-direction:column;text-align:left;border:1px solid var(--hair2);border-radius:16px;overflow:hidden;background:var(--ws2);transition:border-color .2s var(--ease),transform .2s var(--ease),box-shadow .2s var(--ease)}
 .gb-card:hover{border-color:rgba(243,238,230,.28);transform:translateY(-2px)}
 .gb-card.sel{border-color:var(--turmeric);box-shadow:0 0 0 1px var(--turmeric),0 22px 50px -28px rgba(246,185,59,.5)}
-.gb-pic{position:relative;aspect-ratio:28/15;background:#E9E2D6;overflow:hidden;margin:12px 12px 0;border-radius:4px;box-shadow:0 10px 24px -14px rgba(0,0,0,.8)}
+.gb-pic{position:relative;width:100%;flex:0 0 auto;aspect-ratio:28/15;background:#E9E2D6;overflow:hidden;margin:12px 12px 0;border-radius:4px;box-shadow:0 10px 24px -14px rgba(0,0,0,.8);box-sizing:border-box}
 .gb-pic .gb-img,.gb-pic img{width:100%;height:100%;object-fit:cover;display:block}
 .gb-fold{position:absolute;left:50%;top:0;bottom:0;width:14px;transform:translateX(-50%);background:linear-gradient(90deg,transparent,rgba(20,17,15,.18) 45%,rgba(255,255,255,.14) 55%,transparent);pointer-events:none}
 .gb-blank{position:absolute;inset:0;display:grid;place-items:center;background:repeating-linear-gradient(135deg,#E9E2D6 0 10px,#E2DACD 10px 20px)}
@@ -353,7 +353,7 @@
 .gb-demo input{accent-color:var(--turmeric);width:16px;height:16px}
 .gb-demo small{display:block;width:100%;margin-left:26px;color:var(--muted);font-size:11px;letter-spacing:.04em;text-transform:uppercase}
 .gb-demo-tag{position:absolute;left:8px;bottom:8px;z-index:3;padding:3px 8px;border-radius:999px;background:rgba(20,17,15,.78);color:#F6E7C3;font-family:var(--mono);font-size:9.5px;letter-spacing:.12em;text-transform:uppercase}
-.gb-pic .blank-spread{position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto !important;border-radius:4px}
+.gb-pic .blank-spread{position:absolute !important;inset:0;width:100% !important;height:100% !important;aspect-ratio:auto !important;border-radius:4px}
 .gb-detail-art{max-width:920px;border-radius:8px;overflow:hidden;box-shadow:0 16px 40px -24px rgba(0,0,0,.7);background:#E9E2D6}
 .gb-detail-img{width:100%;display:block}
 .blank-spread{position:relative;width:100%;background:#C9BEAE;overflow:hidden}
