@@ -19,6 +19,7 @@ function EditorInner() {
   const [tool, setTool] = useState<(typeof TOOLS)[number]>("crop");
   const [crop, setCrop] = useState({ x: 0, y: 0, width: 100, height: 100 });
   const [history, setHistory] = useState<string[]>(["Open"]);
+  const [strokes, setStrokes] = useState<Array<{ tool: string; x: number; y: number }>>([]);
   const [error, setError] = useState("");
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
@@ -28,6 +29,7 @@ function EditorInner() {
     listAlbumImages(Number(albumId)).then((list) => {
       setImages(list);
       if (list[0]) setImageId(list[0].id);
+      setStrokes([]);
     }).catch((e) => setError(e instanceof Error ? e.message : "No photos"));
   }, [albumId]);
 
@@ -45,7 +47,7 @@ function EditorInner() {
     };
     img.src = src;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [current?.preview_url, tone, crop]);
+  }, [current?.preview_url, tone, crop, strokes]);
 
   function draw(img: HTMLImageElement) {
     const canvas = canvasRef.current;
@@ -63,6 +65,30 @@ function EditorInner() {
     const sh = (crop.height / 100) * img.naturalHeight;
     ctx.drawImage(img, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
     ctx.filter = "none";
+    for (const stroke of strokes) {
+      ctx.beginPath();
+      ctx.fillStyle = stroke.tool === "heal" ? "rgba(246,185,59,.35)" : "rgba(226,70,47,.55)";
+      ctx.arc(stroke.x * canvas.width, stroke.y * canvas.height, stroke.tool === "heal" ? 18 : 8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function paint(e: React.PointerEvent<HTMLCanvasElement>) {
+    if (tool !== "brush" && tool !== "heal" && tool !== "text") return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const r = canvas.getBoundingClientRect();
+    const x = (e.clientX - r.left) / r.width;
+    const y = (e.clientY - r.top) / r.height;
+    if (tool === "text") {
+      const text = window.prompt("Type on the photo");
+      if (!text) return;
+      setHistory((h) => [...h, `Text: ${text}`]);
+      setStrokes((s) => [...s, { tool: "text", x, y }]);
+      return;
+    }
+    setStrokes((s) => [...s, { tool, x, y }]);
+    setHistory((h) => [...h, tool]);
   }
 
   function nudge(key: keyof Tone, delta: number) {
@@ -72,7 +98,7 @@ function EditorInner() {
 
   async function save() {
     if (!albumId || !imageId) return;
-    await saveImageEdit(Number(albumId), imageId, { ...tone, crop });
+    await saveImageEdit(Number(albumId), imageId, { ...tone, crop, strokes });
     setHistory((h) => [...h, "Saved"]);
   }
 
@@ -102,7 +128,7 @@ function EditorInner() {
             ))}
           </div>
           <div className="canvas">
-            <canvas ref={canvasRef} style={{ maxWidth: "100%", height: "auto" }} />
+            <canvas ref={canvasRef} style={{ maxWidth: "100%", height: "auto", touchAction: "none" }} onPointerDown={paint} />
             <div className="zoom">
               <button type="button" onClick={() => setCrop({ x: 5, y: 5, width: 90, height: 90 })}>−</button>
               <span>{tool}</span>
