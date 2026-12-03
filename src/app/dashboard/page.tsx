@@ -1,197 +1,110 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import Link from "next/link";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { dashboardInProgress, dashboardCompleted, dashboardFailed } from "@/lib/api";
-import { StudioShell } from "@/components/browse/StudioShell";
-import { BrandMarkIcon } from "@/components/browse/BrandMark";
-import { PosterRail } from "@/components/browse/PosterRail";
-import { PosterCard } from "@/components/browse/PosterCard";
+import { FlowShell } from "@/components/thoranam/FlowShell";
+import { dashboardCompleted, dashboardFailed, dashboardInProgress, listAlbumImages, listFootage, listIdentities } from "@/lib/api";
+import { FLOW, hrefFor } from "@/lib/flow";
 
-type AlbumSummary = {
-  id: number;
-  title: string;
-  status: string;
-  sheet_count: number;
-  progress_message?: string;
-  output_pdf_url?: string;
-};
+type Row = { id: number; title: string; status: string; sheet_count: number; progress_message?: string; output_pdf_url?: string };
 
 export default function DashboardPage() {
   const router = useRouter();
-  const [inProgress, setInProgress] = useState<AlbumSummary[]>([]);
-  const [completed, setCompleted] = useState<AlbumSummary[]>([]);
-  const [failed, setFailed] = useState<AlbumSummary[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [rows, setRows] = useState<Row[]>([]);
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [stats, setStats] = useState({ faces: 0, photos: 0, clips: 0 });
 
   useEffect(() => {
-    const token = typeof window !== "undefined" ? localStorage.getItem("album_builder_token") : null;
-    if (!token) {
-      router.replace("/");
-      return;
-    }
-    load();
-  }, [router]);
+    (async () => {
+      try {
+        const [ip, done, failed] = await Promise.all([dashboardInProgress(), dashboardCompleted(), dashboardFailed()]);
+        const all = [...ip, ...done, ...failed];
+        setRows(all);
+        const first = all[0];
+        if (first) {
+          const [faces, photos, clips] = await Promise.all([
+            listIdentities(first.id).catch(() => []),
+            listAlbumImages(first.id).catch(() => []),
+            listFootage(first.id).catch(() => []),
+          ]);
+          setStats({ faces: faces.length, photos: photos.length, clips: clips.length });
+        }
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Could not load the studio");
+      } finally {
+        setLoading(false);
+      }
+    })();
+  }, []);
 
-  async function load() {
-    try {
-      const [ip, co, fa] = await Promise.all([
-        dashboardInProgress(),
-        dashboardCompleted(),
-        dashboardFailed(),
-      ]);
-      setInProgress(ip);
-      setCompleted(co);
-      setFailed(fa);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load albums");
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  function handleLogout() {
-    localStorage.removeItem("album_builder_token");
-    router.replace("/");
-  }
-
-  const featured = inProgress[0] || completed[0] || null;
-  const empty = !loading && !inProgress.length && !completed.length && !failed.length;
+  const active = rows[0];
 
   return (
-    <StudioShell ctaHref="/config" ctaLabel="New album">
-      <section className="browse-rise mx-auto max-w-7xl px-4 pt-10 sm:px-6 lg:px-8">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[var(--studio-foil)]">
-              Studio
-            </p>
-            <h1 className="font-display mt-3 text-4xl text-[var(--studio-paper)] sm:text-5xl">
-              {featured ? featured.title : "Your albums"}
-            </h1>
-            <p className="mt-3 max-w-lg text-white/50">
-              {featured
-                ? featured.progress_message || `${featured.sheet_count} sheets · ${featured.status}`
-                : "Export-ready projects, in progress, and retries — same chrome on every step."}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="text-xs font-semibold uppercase tracking-[0.12em] text-white/40 hover:text-white"
-          >
-            Sign out
+    <FlowShell
+      step="studio"
+      albumId={active ? String(active.id) : null}
+      kicker="Studio"
+      headline="One studio for *every* Indian event — album and film."
+      lede="Pick the event, register the faces, choose a real template from the catalog, then finish the album and the footage film in the same place."
+    >
+      <div className="hero-cta" style={{ marginTop: -8 }}>
+        <button className="btn primary" type="button" onClick={() => router.push("/events")}>
+          <span>Start a new event</span>
+        </button>
+        {active ? (
+          <button className="btn" type="button" onClick={() => router.push(hrefFor("events", active.id))}>
+            Resume {active.title}
           </button>
+        ) : null}
+      </div>
+      {error ? <p className="note" style={{ marginTop: 16 }}>{error}</p> : null}
+      <section className="sec bento">
+        <div className="card pad b-m tilt rv">
+          <div className="sheen" />
+          <div className="kicker" style={{ color: "var(--muted)" }}>In the studio</div>
+          <div className="stat" style={{ marginTop: 12 }}>
+            <b>{loading ? "…" : rows.length}</b>
+            <span>albums from your account</span>
+          </div>
+        </div>
+        <div className="card pad b-s tilt rv" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+          <div className="sheen" />
+          <div className="stat"><b>{stats.faces}</b><span>faces registered</span></div>
+          <div className="stat"><b>{stats.photos}</b><span>album photos</span></div>
+          <div className="stat"><b>{stats.clips}</b><span>footage clips</span></div>
+          <div className="stat"><b>{active?.sheet_count ?? 0}</b><span>sheets on the open album</span></div>
         </div>
       </section>
-
-      {error && (
-        <div className="mx-auto mt-4 max-w-7xl px-4 text-sm text-red-300 sm:px-8">{error}</div>
-      )}
-
-      {loading ? (
-        <div className="mt-10 px-4 sm:px-8">
-          <div className="browse-shimmer h-40 max-w-xl rounded-sm" />
-        </div>
-      ) : empty ? (
-        <div className="mx-auto mt-10 max-w-7xl px-4 pb-20 sm:px-8">
-          <div className="rounded-sm border border-[var(--studio-foil)]/25 bg-white/[0.03] p-8">
-            <h2 className="font-display text-2xl text-[var(--studio-paper)]">No albums yet</h2>
-            <p className="mt-2 text-white/50">Start with an Indian event pack, then Traditional, Candid, or both.</p>
-            <Link
-              href="/config"
-              className="mt-6 inline-flex rounded-sm bg-[var(--studio-foil)] px-5 py-3 text-xs font-semibold uppercase tracking-[0.1em] text-[#100e0c]"
-            >
-              Create album
-            </Link>
-          </div>
-        </div>
-      ) : (
-        <div className="mt-10 space-y-10 pb-8">
-          {completed.length > 0 && (
-            <PosterRail title="Ready to export" subtitle="Print-ready albums">
-              {completed.map((a) => (
-                <PosterCard
-                  key={a.id}
-                  title={a.title}
-                  meta={`${a.sheet_count} sheets`}
-                  tone="gold"
-                  badge="Ready"
-                  onClick={() => {
-                    if (a.output_pdf_url) window.open(a.output_pdf_url, "_blank");
-                    else router.push(`/config?albumId=${a.id}`);
-                  }}
-                />
-              ))}
-            </PosterRail>
-          )}
-          {inProgress.length > 0 && (
-            <PosterRail title="In progress" subtitle="Continue where you left">
-              {inProgress.map((a) => (
-                <PosterCard
-                  key={a.id}
-                  title={a.title}
-                  meta={a.progress_message || a.status}
-                  tone="ember"
-                  badge="Open"
-                  onClick={() => router.push(`/config?albumId=${a.id}`)}
-                />
-              ))}
-            </PosterRail>
-          )}
-          {failed.length > 0 && (
-            <PosterRail title="Needs attention" subtitle="Retry these albums">
-              {failed.map((a) => (
-                <PosterCard
-                  key={a.id}
-                  title={a.title}
-                  meta={a.status}
-                  tone="slate"
-                  badge="Retry"
-                  onClick={() => router.push(`/config?albumId=${a.id}`)}
-                />
-              ))}
-            </PosterRail>
-          )}
-        </div>
-      )}
-
-      <section className="browse-rise mx-auto max-w-7xl px-4 pb-24 sm:px-6 lg:px-8">
-        <div className="studio-gold-grid-card grid gap-6 rounded-sm p-5 md:grid-cols-3 md:p-6">
-          <div>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-white/40">Render &amp; export</p>
-            <p className="mt-3 text-sm text-[var(--studio-foil)]">PDF print ready</p>
-            <p className="mt-1 text-xs text-white/40">Recommended · 300 dpi RGB</p>
-            <p className="mt-3 text-sm text-white/55">TIFF high resolution</p>
-          </div>
-          <div className="flex flex-col items-center justify-center text-center">
-            <BrandMarkIcon size={48} className="h-12 w-12 rounded-sm opacity-90" />
-            <p className="mt-3 text-sm text-white/70">
-              {featured?.output_pdf_url
-                ? "Album generation complete. Assets ready to export."
-                : "Finish a project to unlock export."}
-            </p>
-          </div>
-          <div>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-white/40">Export summary</p>
-            <ul className="mt-3 space-y-1 text-xs text-white/50">
-              <li>15×28 · 300 dpi · 16-bit RGB</li>
-              <li>Traditional · Candid · Combined looks</li>
-              <li>Print-ready PDF / TIFF</li>
-            </ul>
-            <button
-              type="button"
-              disabled={!featured?.output_pdf_url}
-              onClick={() => featured?.output_pdf_url && window.open(featured.output_pdf_url, "_blank")}
-              className="mt-4 w-full rounded-sm bg-[var(--studio-foil)] px-4 py-3 text-xs font-semibold uppercase tracking-[0.1em] text-[#100e0c] disabled:opacity-40"
-            >
-              Export album
-            </button>
-          </div>
+      <section className="sec">
+        <div className="sec-h"><h2 className="h2">The flow</h2><span className="muted mono" style={{ fontSize: 12 }}>{FLOW.length} steps · one studio</span></div>
+        <div className="flowline">
+          {FLOW.map((s, i) => (
+            <a key={s.id} className="rv" href={hrefFor(s.id, active?.id)}>
+              <b>{String(i + 1).padStart(2, "0")}</b>
+              <span>{s.label}</span>
+            </a>
+          ))}
         </div>
       </section>
-    </StudioShell>
+      <section className="sec">
+        <div className="sec-h"><h2 className="h2">Your events</h2></div>
+        {loading ? <p className="muted">Loading…</p> : rows.length === 0 ? (
+          <div className="note">No albums yet. Start an event and the catalog will offer the templates that exist for it.</div>
+        ) : (
+          <div className="recent">
+            {rows.map((a) => (
+              <button key={a.id} className="card tilt rv" type="button" onClick={() => router.push(hrefFor("events", a.id))} style={{ textAlign: "left" }}>
+                <div className="body">
+                  <span className="chip">{a.status}</span>
+                  <div style={{ marginTop: 8, fontWeight: 600 }}>{a.title}</div>
+                  <p className="muted" style={{ margin: "6px 0 0" }}>{a.sheet_count} sheets{a.progress_message ? ` · ${a.progress_message}` : ""}</p>
+                </div>
+              </button>
+            ))}
+          </div>
+        )}
+      </section>
+    </FlowShell>
   );
 }

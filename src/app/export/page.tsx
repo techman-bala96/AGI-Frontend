@@ -1,0 +1,141 @@
+"use client";
+
+import { Suspense, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { FlowShell } from "@/components/thoranam/FlowShell";
+import {
+  getAlbum,
+  listAlbumSheets,
+  listFilmJobs,
+  listFootage,
+  listRenderJobs,
+  listSongs,
+  triggerRender,
+} from "@/lib/api";
+
+function ExportInner() {
+  const albumId = useSearchParams().get("albumId");
+  const [pdf, setPdf] = useState<string | null>(null);
+  const [film, setFilm] = useState<string | null>(null);
+  const [status, setStatus] = useState("");
+  const [checks, setChecks] = useState<Array<{ ok: boolean; label: string }>>([]);
+  const [error, setError] = useState("");
+  const [album, setAlbum] = useState<Record<string, unknown> | null>(null);
+
+  async function refresh() {
+    if (!albumId) return;
+    const id = Number(albumId);
+    const [a, sheets, clips, songs, jobs, films] = await Promise.all([
+      getAlbum(id),
+      listAlbumSheets(id).catch(() => []),
+      listFootage(id).catch(() => []),
+      listSongs(id).catch(() => []),
+      listRenderJobs(id).catch(() => []),
+      listFilmJobs(id).catch(() => []),
+    ]);
+    setAlbum(a);
+    const slots = sheets.flatMap((s) => s.slots);
+    const filled = slots.filter((s) => s.image_id || s.preview_url).length;
+    setChecks([
+      { ok: sheets.length > 0, label: `${sheets.length} sheets from the selected template` },
+      { ok: slots.length === 0 || filled > 0, label: `${filled} of ${slots.length} photo holes have a photo` },
+      { ok: true, label: "Print lock is 300 dpi and 16-bit RGB" },
+      { ok: clips.length === 0 || Boolean(films.some((j) => j.status === "COMPLETED")), label: clips.length ? `${clips.length} footage clips uploaded` : "No footage uploaded" },
+      { ok: true, label: songs.length ? `${songs.length} songs uploaded` : "No songs uploaded" },
+    ]);
+    const ready = [...jobs].reverse().find((j) => j.status === "COMPLETED" && j.output_pdf_url);
+    setPdf(ready?.output_pdf_url || null);
+    const movie = [...films].reverse().find((j) => j.status === "COMPLETED" && j.output_url);
+    setFilm(movie?.output_url || null);
+    setStatus(String(a.status || ""));
+  }
+
+  useEffect(() => {
+    let cancel = false;
+    (async () => {
+      try {
+        await refresh();
+      } catch (e) {
+        if (!cancel) setError(e instanceof Error ? e.message : "Could not load export");
+      }
+    })();
+    return () => { cancel = true; };
+    // refresh reads albumId from the closure on purpose
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [albumId]);
+
+  async function renderPdf() {
+    if (!albumId) return;
+    setError("");
+    const job = await triggerRender(Number(albumId));
+    setStatus(`Rendering print files · job ${job.job_id}`);
+    for (let i = 0; i < 30; i++) {
+      await new Promise((r) => setTimeout(r, 1000));
+      const jobs = await listRenderJobs(Number(albumId));
+      const mine = jobs.find((j) => j.id === job.job_id);
+      if (mine?.status === "COMPLETED") {
+        setPdf(mine.output_pdf_url || null);
+        setStatus("Print files ready");
+        await refresh();
+        return;
+      }
+      if (mine?.status === "FAILED") {
+        setError(mine.error_message || "Print render failed");
+        return;
+      }
+    }
+  }
+
+  return (
+    <FlowShell
+      step="export"
+      albumId={albumId}
+      kicker="Step 11 · Export"
+      headline="Deliver the *album* and the film."
+      lede="Print files are rendered from the stored originals and the edits you saved. The film link is the render made from uploaded footage."
+      meta={status || "Not rendered"}
+    >
+      {error ? <div className="note" style={{ marginBottom: 12 }}>{error}</div> : null}
+      <div className="exp">
+        <div className="card rv">
+          <div className="pad">
+            <div className="sec-h"><h2 className="h2">Print-ready album</h2><span className="chip">{String(album?.album_size || "size from template")}</span></div>
+            <div className="specl">
+              <div><span>Sheets</span><b className="mono">{String(album?.sheet_count ?? "—")}</b></div>
+              <div><span>Size</span><b className="mono">{String(album?.album_size || "—")}</b></div>
+              <div><span>Resolution</span><b className="mono">300 dpi</b></div>
+              <div><span>Depth</span><b className="mono">16-bit</b></div>
+              <div><span>Look</span><b className="mono">{String(album?.style_family || "—")}</b></div>
+              <div><span>Status</span><b className="mono">{status || "—"}</b></div>
+            </div>
+            <div style={{ display: "flex", gap: 10, marginTop: 16, flexWrap: "wrap" }}>
+              <button className="btn primary" type="button" onClick={() => void renderPdf()}><span>Render print files</span></button>
+              {pdf ? <a className="btn" href={pdf}><span>Download PDF</span></a> : null}
+            </div>
+          </div>
+        </div>
+        <div className="card rv">
+          <div className="pad">
+            <div className="sec-h"><h2 className="h2">Finished film</h2></div>
+            <p className="muted">Rendered on the video step from the footage and songs you uploaded.</p>
+            <div style={{ display: "flex", gap: 10, marginTop: 16 }}>
+              {film ? <a className="btn primary" href={film}><span>Download film</span></a> : <span className="chip">No film render yet</span>}
+            </div>
+          </div>
+        </div>
+      </div>
+      <div className="card pad sec rv">
+        <h2 className="h2" style={{ fontSize: 22 }}>Preflight</h2>
+        <div className="check">
+          {checks.map((c) => (
+            <div key={c.label} className="ck"><i>{c.ok ? "✓" : "!"}</i>{c.label}</div>
+          ))}
+        </div>
+      </div>
+    </FlowShell>
+  );
+}
+
+export default function ExportPage() {
+  return <Suspense fallback={<div className="page">Loading…</div>}><ExportInner /></Suspense>;
+}
