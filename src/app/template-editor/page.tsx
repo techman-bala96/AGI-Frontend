@@ -19,18 +19,31 @@ function frameStyle(
 ) {
   const w = saved?.width;
   const h = saved?.height;
-  if (!w || !h) return { objectFit: "contain" as const, width: "100%", height: "100%" };
+  if (!w || !h) return { objectFit: "cover" as const, width: "100%", height: "100%", left: "0", top: "0", maxWidth: "none" };
   const scale = (nudge?.scale || 100) / 100;
-  const x = saved?.x || 0;
-  const y = saved?.y || 0;
+  const x = (saved?.x || 0) - (nudge?.x || 0);
+  const y = (saved?.y || 0) - (nudge?.y || 0);
+  // left/top percentages are of the hole. A percentage margin is of the hole's width, which shoved portraits out of the window.
   return {
     width: `${(100 / w) * 100 / scale}%`,
     height: `${(100 / h) * 100 / scale}%`,
+    left: `${-(x / w) * 100 / scale}%`,
+    top: `${-(y / h) * 100 / scale}%`,
     maxWidth: "none",
-    marginLeft: `${-((x - (nudge?.x || 0)) / w) * 100}%`,
-    marginTop: `${-((y - (nudge?.y || 0)) / h) * 100}%`,
     objectFit: "fill" as const,
   };
+}
+
+function roleName(role: string) {
+  const known: Record<string, string> = {
+    bride: "Bride",
+    groom: "Groom",
+    bride_mother: "Bride's mother",
+    bride_father: "Bride's father",
+    groom_mother: "Groom's mother",
+    groom_father: "Groom's father",
+  };
+  return known[role] || role.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
 function TemplateInner() {
@@ -110,7 +123,7 @@ function TemplateInner() {
             <button type="button" className="on" aria-label="Frames">F</button>
           </div>
           <div className="canvas">
-            <div className="tspread" style={{ background: sheet.layout_json?.preview_url ? `#f3eee6 url(${String(sheet.layout_json.preview_url)}) center/cover` : "#f3eee6", minHeight: 280 }}>
+            <div className="tspread" style={{ background: "#F3EEE6", minHeight: 280 }}>
               {sheet.slots.map((slot) => (
                 <button
                   key={slot.id}
@@ -121,7 +134,7 @@ function TemplateInner() {
                     top: `${slot.y_pct || 0}%`,
                     width: `${slot.width_pct || 8}%`,
                     height: `${slot.height_pct || 8}%`,
-                    background: "#ddd",
+                    background: "#1a1613",
                     clipPath: maskClip((slot.instructions?.mask || null) as { points?: number[][] } | null),
                   }}
                   onClick={() => { setSlotId(slot.id); if (photoId) void place(slot.id); }}
@@ -146,7 +159,9 @@ function TemplateInner() {
                   const ins = slot?.instructions || {};
                   const roles = (ins.must_include_roles as string[]) || [];
                   const fill = (ins.fill || {}) as { warning?: string; match?: string };
-                  const brief = roles.length ? `Catalog asks for ${roles.join(", ")}` : "No role brief on this hole.";
+                  const text = String(ins.text || "").trim();
+                  const who = roles.map(roleName).join(" and ");
+                  const brief = text || (who ? `This hole is for ${who}.` : "No role brief on this hole.");
                   return (
                     <>
                       {brief}

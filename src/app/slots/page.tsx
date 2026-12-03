@@ -17,6 +17,18 @@ import { slotDisplayLabel } from "@/lib/slotRequirements";
 type Person = { id: number; label: string; role?: string };
 type Level = "required" | "optional" | "off";
 
+function roleName(role: string) {
+  const known: Record<string, string> = {
+    bride: "Bride",
+    groom: "Groom",
+    bride_mother: "Bride's mother",
+    bride_father: "Bride's father",
+    groom_mother: "Groom's mother",
+    groom_father: "Groom's father",
+  };
+  return known[role] || role.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
 function briefOf(slot: AlbumSheet["slots"][number]) {
   const ins = slot.instructions || {};
   const brief = (ins.brief && typeof ins.brief === "object" ? ins.brief : ins) as Record<string, unknown>;
@@ -139,7 +151,7 @@ function SlotsInner() {
                     <div className="chips" style={{ marginTop: 10 }}>
                       {b.kind ? <span className="chip">{b.kind}</span> : null}
                       {b.scene ? <span className="chip">{b.scene}</span> : null}
-                      {b.roles.map((r) => <span key={r} className="chip req">{r}</span>)}
+                      {b.roles.map((r) => <span key={r} className="chip req">{roleName(r)}</span>)}
                       {b.min != null ? <span className="chip">{String(b.min)}{b.max != null ? `–${b.max}` : ""} faces</span> : null}
                     </div>
                   </>
@@ -163,7 +175,7 @@ function SlotsInner() {
                     return fill.warning ? <p className="note" style={{ margin: "0 0 8px" }}>{fill.warning}</p> : null;
                   })()}
                   <div className="chips" style={{ marginBottom: 8 }}>
-                    {b.roles.map((r) => <span key={r} className="chip req">{r}</span>)}
+                    {b.roles.map((r) => <span key={r} className="chip req">{roleName(r)}</span>)}
                     {b.min != null ? <span className="chip">{String(b.min)}{b.max != null ? `–${String(b.max)}` : ""} faces</span> : null}
                   </div>
                   {on ? people.map((p) => {

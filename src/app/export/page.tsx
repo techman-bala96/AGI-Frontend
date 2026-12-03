@@ -55,7 +55,7 @@ function ExportInner() {
     const filled = slots.filter((s) => s.image_id || s.preview_url).length;
     setChecks([
       { ok: sheets.length > 0, label: `${sheets.length} sheets from the selected template` },
-      { ok: slots.length === 0 || filled > 0, label: `${filled} of ${slots.length} photo holes have a photo` },
+      { ok: slots.length > 0 && filled === slots.length, label: `${filled} of ${slots.length} photo windows are filled` },
       { ok: true, label: "Print lock is 300 dpi and 16-bit RGB" },
       { ok: clips.length === 0 || Boolean(films.some((j) => j.status === "COMPLETED")), label: clips.length ? `${clips.length} footage clips uploaded` : "No footage uploaded" },
       { ok: songs.length > 0 || Boolean(filmEdit?.music_id), label: songs.length ? `${songs.length} songs uploaded` : filmEdit?.music_id ? "In-app music bed is in use" : "No songs uploaded" },
