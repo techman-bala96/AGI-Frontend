@@ -1,46 +1,44 @@
 import type { Metadata, Viewport } from "next";
-import { Syne, DM_Sans, Cormorant_Garamond } from "next/font/google";
+import { Bricolage_Grotesque, Geist_Mono, Instrument_Serif } from "next/font/google";
 import "./globals.css";
+import "@/styles/thoranam.css";
+import "@/styles/studio.css";
 
-const syne = Syne({
-  variable: "--font-syne",
+const serif = Instrument_Serif({
+  variable: "--font-serif",
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700", "800"],
+  weight: "400",
+  style: ["normal", "italic"],
 });
 
-const dmSans = DM_Sans({
-  variable: "--font-dm-sans",
+const sans = Bricolage_Grotesque({
+  variable: "--font-sans",
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
 });
 
-const cormorant = Cormorant_Garamond({
-  variable: "--font-display",
+const mono = Geist_Mono({
+  variable: "--font-mono",
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
 });
 
 export const metadata: Metadata = {
   title: "Album Generation Intelligence",
-  description: "Print-ready Indian event albums — Traditional, Candid, or combined Gambit sheets, studio editors.",
+  description: "One studio for every Indian event — print albums and real-footage films.",
   manifest: "/manifest.json",
-  appleWebApp: { capable: true, statusBarStyle: "black-translucent", title: "Album Generation Intelligence" },
+  icons: { icon: "/brand/mark.svg" },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#100e0c",
+  themeColor: "#14110F",
   width: "device-width",
   initialScale: 1,
-  maximumScale: 5,
-  userScalable: true,
 };
 
-export default function RootLayout({
-  children,
-}: Readonly<{ children: React.ReactNode }>) {
+export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={`${syne.variable} ${dmSans.variable} ${cormorant.variable}`}>
-      <body className="min-h-screen antialiased">
+    <html lang="en" className={`${serif.variable} ${sans.variable} ${mono.variable}`}>
+      <body>
+        <div className="grain" aria-hidden="true" />
         {children}
       </body>
     </html>

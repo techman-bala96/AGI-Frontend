@@ -1,5 +1,13 @@
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8001/api/v1";
 
+/** Turn an API path such as /api/v1/images/local/2 into a URL the browser can load. */
+export function mediaUrl(url?: string | null): string {
+  if (!url) return "";
+  if (url.startsWith("http") || url.startsWith("blob:") || url.startsWith("data:")) return url;
+  const origin = API_BASE.replace(/\/api\/v1\/?$/, "");
+  return `${origin}${url.startsWith("/") ? url : `/${url}`}`;
+}
+
 function getToken(): string | null {
   if (typeof window === "undefined") return null;
   return localStorage.getItem("album_builder_token");
@@ -52,7 +60,7 @@ export async function register(data: {
   return r.json();
 }
 
-export async function me(): Promise<{ id: number; email: string; full_name?: string }> {
+export async function me(): Promise<{ id: number; email: string; full_name?: string; role?: string }> {
   const r = await fetch(`${API_BASE}/auth/me`, { headers: authHeaders() });
   if (!r.ok) throw new Error("Not authenticated");
   return r.json();
@@ -89,7 +97,18 @@ export async function getAlbum(albumId: number) {
   return r.json();
 }
 
-export async function updateAlbum(albumId: number, data: { title?: string; sheet_count?: number; album_size?: string }) {
+export async function updateAlbum(
+  albumId: number,
+  data: {
+    title?: string;
+    sheet_count?: number;
+    album_size?: string;
+    orientation?: string;
+    bit_depth?: number;
+    event_type_id?: number;
+    style_family?: "traditional" | "candid" | "both" | string;
+  }
+) {
   const r = await fetch(`${API_BASE}/albums/${albumId}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json", ...authHeaders() },
@@ -103,6 +122,20 @@ export async function updateAlbum(albumId: number, data: { title?: string; sheet
 /** Catalog filters for Gambit template selection (Traditional/Candid funnel). */
 export type StyleFamilyFilter = "traditional" | "candid" | "both";
 
+export type RolePackApi = {
+  id?: number;
+  slug: string;
+  name: string;
+  roles: Array<{
+    id?: number;
+    key: string;
+    label: string;
+    group_key?: string | null;
+    side?: string | null;
+    is_exclude_default?: boolean;
+  }>;
+};
+
 export type AvailableTemplateFilters = {
   /** traditional | candid | both (Traditional + Candid combined) */
   style_family?: StyleFamilyFilter;
@@ -112,6 +145,40 @@ export type AvailableTemplateFilters = {
   color_mode?: string;
   /** Album/Gambit page orientation — sent when backend supports it. */
   orientation?: "LANDSCAPE" | "PORTRAIT";
+};
+
+export type CatalogSlot = {
+  slot_id: string;
+  x_pct: number;
+  y_pct: number;
+  width_pct: number;
+  height_pct: number;
+  z_index?: number;
+  instruction_text?: string | null;
+  sheet_index?: number | null;
+  sheet_kind?: string | null;
+  must_include_roles?: string[];
+  must_exclude_roles?: string[];
+  min_faces?: number | null;
+  max_faces?: number | null;
+  scene_type?: string | null;
+  chapter?: string | null;
+  pose_type?: string | null;
+  required_objects?: string[];
+  requirement?: string | null;
+  shot_type?: string | null;
+  label?: string | null;
+};
+
+export type LayoutText = {
+  kind: string;
+  x_pct: number;
+  y_pct: number;
+  w_pct: number;
+  h_pct: number;
+  text?: string;
+  sub?: string;
+  align?: string;
 };
 
 export type AvailableTemplate = {
@@ -130,6 +197,13 @@ export type AvailableTemplate = {
   resolution_dpi?: number;
   bit_depth?: number;
   color_mode?: string;
+  style_type?: string | null;
+  event_type?: string | null;
+  sheet_count?: number | null;
+  canvas_width?: number | null;
+  canvas_height?: number | null;
+  slots?: CatalogSlot[];
+  texts?: LayoutText[];
 };
 
 /**
@@ -143,12 +217,7 @@ export async function getAvailableTemplates(
 ): Promise<AvailableTemplate[]> {
   const params = new URLSearchParams();
   if (filters?.style_family) {
-    // Combined look: send both for backends that understand it; also style_type alias
     params.set("style_family", filters.style_family);
-    params.set("style_type", filters.style_family);
-    if (filters.style_family === "both") {
-      params.set("style_families", "traditional,candid");
-    }
   }
   // Query order: orientation first, then page size (sizes depend on orientation)
   if (filters?.orientation) params.set("orientation", filters.orientation);
@@ -188,7 +257,7 @@ export async function setBackgroundConfig(
 }
 
 // ----- Identities (Page 5) -----
-export async function createIdentity(albumId: number, label: string): Promise<{
+export async function createIdentity(albumId: number, label: string, roleKey?: string): Promise<{
   id: number;
   album_id: number;
   label: string;
@@ -198,14 +267,14 @@ export async function createIdentity(albumId: number, label: string): Promise<{
   const r = await fetch(`${API_BASE}/albums/${albumId}/identities`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...authHeaders() },
-    body: JSON.stringify({ label }),
+    body: JSON.stringify({ label, role_key: roleKey }),
   });
   if (!r.ok) throw new Error(await r.text());
   return r.json();
 }
 
 export async function listIdentities(albumId: number): Promise<
-  Array<{ id: number; album_id: number; label: string; has_centroid: boolean; sample_image_ids?: unknown[] }>
+  Array<{ id: number; album_id: number; label: string; role_key?: string | null; has_centroid: boolean; sample_image_ids?: unknown[] }>
 > {
   const r = await fetch(`${API_BASE}/albums/${albumId}/identities`, { headers: authHeaders() });
   if (!r.ok) throw new Error(await r.text());
@@ -324,7 +393,15 @@ export async function registerUploadedImage(
 }
 
 export async function listAlbumImages(albumId: number): Promise<
-  Array<{ id: number; status: string; preview_url?: string; filename?: string }>
+  Array<{
+    id: number;
+    status: string;
+    preview_url?: string;
+    filename?: string;
+    quality_score?: number;
+    cull_status?: string | null;
+    technical_metadata?: { reasons?: string[]; duplicate_of?: number | null; face_count?: number; low_res?: boolean } | null;
+  }>
 > {
   const r = await fetch(`${API_BASE}/images/${albumId}/images`, { headers: authHeaders() });
   if (!r.ok) throw new Error(await r.text());
@@ -351,19 +428,29 @@ export async function triggerRender(albumId: number): Promise<{ job_id: number; 
 }
 
 // ----- Slot assignments (sheets with slots) -----
-export async function listAlbumSheets(albumId: number): Promise<
-  Array<{
-    id: number;
-    order: number;
-    slots: Array<{
-      id: number;
-      slot_id_in_layout: string;
-      preview_url?: string;
-      status: string;
-      image_id?: number;
-    }>;
-  }>
-> {
+export type AlbumSlot = {
+  id: number;
+  slot_id_in_layout: string;
+  preview_url?: string;
+  status: string;
+  image_id?: number;
+  x_pct?: number;
+  y_pct?: number;
+  width_pct?: number;
+  height_pct?: number;
+  instructions?: Record<string, unknown> | null;
+  crop_data?: Record<string, unknown> | null;
+  rotation?: number;
+};
+
+export type AlbumSheet = {
+  id: number;
+  order: number;
+  layout_json?: Record<string, unknown> | null;
+  slots: AlbumSlot[];
+};
+
+export async function listAlbumSheets(albumId: number): Promise<AlbumSheet[]> {
   const r = await fetch(`${API_BASE}/slot-assignments/album/${albumId}/sheets`, {
     headers: authHeaders(),
   });
@@ -373,7 +460,13 @@ export async function listAlbumSheets(albumId: number): Promise<
 
 export async function updateSlotAssignment(
   slotId: number,
-  data: { edit_params?: Record<string, unknown>; crop_data?: unknown; rotation?: number; filter_data?: unknown }
+  data: {
+    image_id?: number;
+    edit_params?: Record<string, unknown>;
+    crop_data?: unknown;
+    rotation?: number;
+    filter_data?: unknown;
+  }
 ) {
   const r = await fetch(`${API_BASE}/slot-assignments/slots/${slotId}`, {
     method: "PATCH",
@@ -414,4 +507,486 @@ export async function dashboardFailed(): Promise<
   const r = await fetch(`${API_BASE}/albums/dashboard/failed`, { headers: authHeaders() });
   if (!r.ok) throw new Error(await r.text());
   return r.json();
+}
+
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
+async function readError(r: Response): Promise<never> {
+  const text = await r.text();
+  let message = text || r.statusText;
+  try {
+    const j = JSON.parse(text);
+    const problems = j.detail && typeof j.detail === "object" && Array.isArray(j.detail.problems) ? j.detail.problems : null;
+    if (problems) message = problems.map((item: unknown) => String(item)).join(" ");
+    else if (typeof j.detail === "string") message = j.detail;
+    else if (Array.isArray(j.detail)) message = j.detail.map((d: { msg?: string }) => d.msg || "").join("; ");
+  } catch {
+    /* response was not JSON */
+  }
+  throw new ApiError(message, r.status);
+}
+
+export async function getRolePack(eventSlug: string): Promise<{
+  slug: string;
+  name: string;
+  roles: Array<{ key: string; label: string; group_key?: string | null }>;
+} | null> {
+  const r = await fetch(`${API_BASE}/role-packs/by-event/${encodeURIComponent(eventSlug)}`, {
+    headers: authHeaders(),
+  });
+  if (r.status === 404) return null;
+  if (!r.ok) await readError(r);
+  return r.json();
+}
+
+export type MultipartInit = {
+  upload_id: string;
+  key: string;
+  part_size: number;
+  part_count: number;
+  parts: Array<{ part_number: number; upload_url: string }>;
+};
+
+export async function initMultipart(albumId: number, body: {
+  filename: string;
+  content_type: string;
+  size_bytes: number;
+  kind: "photo" | "footage" | "song";
+}): Promise<MultipartInit> {
+  const r = await fetch(`${API_BASE}/albums/${albumId}/uploads/multipart`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...authHeaders() },
+    body: JSON.stringify(body),
+  });
+  if (!r.ok) await readError(r);
+  return r.json();
+}
+
+export async function completeMultipart(
+  albumId: number,
+  uploadId: string,
+  parts: Array<{ part_number: number; etag: string }>
+): Promise<{ key: string; size_bytes: number; kind: string }> {
+  const r = await fetch(`${API_BASE}/albums/${albumId}/uploads/multipart/${uploadId}/complete`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...authHeaders() },
+    body: JSON.stringify({ parts }),
+  });
+  if (!r.ok) await readError(r);
+  return r.json();
+}
+
+export async function detectFaces(albumId: number, file: File): Promise<{
+  faces: Array<{ x: number; y: number; width: number; height: number }>;
+  key: string;
+  playback_url?: string;
+}> {
+  const body = new FormData();
+  body.append("file", file, file.name);
+  const r = await fetch(`${API_BASE}/albums/${albumId}/faces/detect`, {
+    method: "POST",
+    headers: authHeaders(),
+    body,
+  });
+  if (!r.ok) await readError(r);
+  return r.json();
+}
+
+export async function saveImageEdit(albumId: number, imageId: number, edit_params: Record<string, unknown>) {
+  const r = await fetch(`${API_BASE}/images/${albumId}/images/${imageId}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", ...authHeaders() },
+    body: JSON.stringify({ edit_params }),
+  });
+  if (!r.ok) await readError(r);
+  return r.json();
+}
+
+export type MediaClip = {
+  id: number;
+  filename: string;
+  content_type?: string | null;
+  duration_sec?: number | null;
+  width?: number | null;
+  height?: number | null;
+  playback_url?: string | null;
+};
+
+export async function registerFootage(albumId: number, filename: string, s3_key: string, content_type: string) {
+  const r = await fetch(`${API_BASE}/albums/${albumId}/footage`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...authHeaders() },
+    body: JSON.stringify({ filename, s3_key, content_type }),
+  });
+  if (!r.ok) await readError(r);
+  return r.json() as Promise<MediaClip>;
+}
+
+export async function listFootage(albumId: number): Promise<MediaClip[]> {
+  const r = await fetch(`${API_BASE}/albums/${albumId}/footage`, { headers: authHeaders() });
+  if (!r.ok) await readError(r);
+  return r.json();
+}
+
+export async function registerSong(albumId: number, filename: string, s3_key: string, content_type: string) {
+  const r = await fetch(`${API_BASE}/albums/${albumId}/songs`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...authHeaders() },
+    body: JSON.stringify({ filename, s3_key, content_type }),
+  });
+  if (!r.ok) await readError(r);
+  return r.json() as Promise<MediaClip>;
+}
+
+export async function listSongs(albumId: number): Promise<MediaClip[]> {
+  const r = await fetch(`${API_BASE}/albums/${albumId}/songs`, { headers: authHeaders() });
+  if (!r.ok) await readError(r);
+  return r.json();
+}
+
+export type FilmBrief = {
+  event_name?: string;
+  main_persons?: string;
+  parents?: string;
+  venue?: string;
+  date?: string;
+  photo_key?: string;
+  event_slug?: string;
+};
+
+export type FilmTimeline = {
+  clips: Array<{ footage_id: number; in_sec: number; out_sec: number | null; order: number }>;
+  songs: Array<{ song_id: number; start_sec: number; volume_db: number }>;
+  volumes: { song?: number; live?: number; ducking?: string };
+  markers: Array<{ name: string; time_sec: number }>;
+  brief?: FilmBrief;
+  music_id?: string | null;
+  auto_notes?: string[];
+};
+
+export async function listMusic(event?: string): Promise<Array<{ id: string; title: string; events: string[]; license: string; source: string }>> {
+  const q = event ? `?event=${encodeURIComponent(event)}` : "";
+  const r = await fetch(`${API_BASE}/music${q}`, { headers: authHeaders() });
+  if (!r.ok) await readError(r);
+  return r.json();
+}
+
+export async function autoEditFilm(albumId: number): Promise<FilmTimeline> {
+  const r = await fetch(`${API_BASE}/albums/${albumId}/film/auto`, { method: "POST", headers: authHeaders() });
+  if (!r.ok) await readError(r);
+  return r.json();
+}
+
+export async function getFilm(albumId: number): Promise<FilmTimeline> {
+  const r = await fetch(`${API_BASE}/albums/${albumId}/film`, { headers: authHeaders() });
+  if (!r.ok) await readError(r);
+  return r.json();
+}
+
+export async function saveFilm(albumId: number, timeline: FilmTimeline) {
+  const r = await fetch(`${API_BASE}/albums/${albumId}/film`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...authHeaders() },
+    body: JSON.stringify(timeline),
+  });
+  if (!r.ok) await readError(r);
+  return r.json();
+}
+
+export async function renderFilm(albumId: number): Promise<{ job_id: number; status: string }> {
+  const r = await fetch(`${API_BASE}/albums/${albumId}/film/render`, { method: "POST", headers: authHeaders() });
+  if (!r.ok) await readError(r);
+  return r.json();
+}
+
+export async function listFilmJobs(albumId: number): Promise<
+  Array<{ id: number; status: string; progress?: number; error_message?: string | null; output_url?: string | null }>
+> {
+  const r = await fetch(`${API_BASE}/albums/${albumId}/film/jobs`, { headers: authHeaders() });
+  if (!r.ok) await readError(r);
+  return r.json();
+}
+
+export type TemplateFileReport = {
+  id: number | null;
+  filename: string;
+  status: string;
+  problems: string[];
+  thumbnail_url: string | null;
+  slot_count: number;
+  canvas_width: number | null;
+  canvas_height: number | null;
+  dpi: number | null;
+  sort_order: number;
+};
+
+export type TemplateSet = {
+  id: number;
+  name: string;
+  version: number;
+  status: string;
+  event: string;
+  look: string;
+  orientation: string;
+  size: string;
+  created_by: number | null;
+  created_at: string | null;
+  published_at: string | null;
+  files: TemplateFileReport[];
+  accepted?: number;
+  rejected?: number;
+};
+
+export type TemplateSetFilters = {
+  event?: string;
+  look?: string;
+  orientation?: string;
+  size?: string;
+  status?: string;
+};
+
+function apiOrigin() {
+  return API_BASE.replace(/\/api\/v1\/?$/, "");
+}
+
+/** Thumbnail routes need the bearer token, so an img src cannot load them. */
+export async function authedImageUrl(path: string): Promise<string> {
+  const url = path.startsWith("http") ? path : `${apiOrigin()}${path.startsWith("/") ? path : `/${path}`}`;
+  const r = await fetch(url, { headers: authHeaders() });
+  if (!r.ok) await readError(r);
+  return URL.createObjectURL(await r.blob());
+}
+
+export async function listAdminTemplateSets(filters: TemplateSetFilters = {}): Promise<TemplateSet[]> {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(filters)) {
+    if (value) params.set(key, value);
+  }
+  const qs = params.toString();
+  const r = await fetch(`${API_BASE}/admin/template-sets/${qs ? `?${qs}` : ""}`, { headers: authHeaders() });
+  if (!r.ok) await readError(r);
+  return r.json();
+}
+
+export async function getAdminTemplateSet(setId: number): Promise<TemplateSet> {
+  const r = await fetch(`${API_BASE}/admin/template-sets/${setId}`, { headers: authHeaders() });
+  if (!r.ok) await readError(r);
+  return r.json();
+}
+
+export async function createTemplateSet(input: {
+  name: string;
+  event: string;
+  look: string;
+  orientation: string;
+  size: string;
+  files: File[];
+  archive?: File | null;
+}): Promise<TemplateSet> {
+  const body = new FormData();
+  body.set("name", input.name);
+  body.set("event", input.event);
+  body.set("look", input.look);
+  body.set("orientation", input.orientation);
+  body.set("size", input.size);
+  for (const file of input.files) body.append("files", file);
+  if (input.archive) body.set("archive", input.archive);
+  const r = await fetch(`${API_BASE}/admin/template-sets/`, {
+    method: "POST",
+    headers: authHeaders(),
+    body,
+  });
+  if (!r.ok) await readError(r);
+  return r.json();
+}
+
+export async function publishTemplateSet(setId: number): Promise<TemplateSet> {
+  const r = await fetch(`${API_BASE}/admin/template-sets/${setId}/publish`, { method: "POST", headers: authHeaders() });
+  if (!r.ok) await readError(r);
+  return r.json();
+}
+
+export async function unpublishTemplateSet(setId: number): Promise<TemplateSet> {
+  const r = await fetch(`${API_BASE}/admin/template-sets/${setId}/unpublish`, { method: "POST", headers: authHeaders() });
+  if (!r.ok) await readError(r);
+  return r.json();
+}
+
+export async function archiveTemplateSet(setId: number): Promise<TemplateSet> {
+  const r = await fetch(`${API_BASE}/admin/template-sets/${setId}/archive`, { method: "POST", headers: authHeaders() });
+  if (!r.ok) await readError(r);
+  return r.json();
+}
+
+export async function replaceTemplateFile(setId: number, fileId: number, file: File): Promise<TemplateSet> {
+  const body = new FormData();
+  body.set("file", file);
+  const r = await fetch(`${API_BASE}/admin/template-sets/${setId}/templates/${fileId}`, {
+    method: "POST",
+    headers: authHeaders(),
+    body,
+  });
+  if (!r.ok) await readError(r);
+  return r.json();
+}
+
+export async function deleteTemplateSet(setId: number): Promise<{ deleted: number }> {
+  const r = await fetch(`${API_BASE}/admin/template-sets/${setId}`, { method: "DELETE", headers: authHeaders() });
+  if (!r.ok) await readError(r);
+  return r.json();
+}
+
+export type SlotRuleValues = {
+  roles: string[];
+  optional_roles: string[];
+  exclude: string[];
+  requirement: string | null;
+  subject_tags: string[];
+  compound_op: string;
+  shot_type: string | null;
+  pose_type: string | null;
+  min_faces: number | null;
+  max_faces: number | null;
+  crosses_fold: boolean;
+  treatment: string[];
+};
+
+export type SlotRuleView = {
+  slot_name: string;
+  highlight: { x_pct: number; y_pct: number; w_pct: number; h_pct: number };
+  read_from: string;
+  effective: SlotRuleValues;
+  field_sources: Record<string, string>;
+};
+
+export type SlotRuleFile = {
+  file_id: number;
+  filename: string;
+  status: string;
+  thumbnail_url: string | null;
+  canvas?: { width: number | null; height: number | null; dpi: number | null };
+  slots: SlotRuleView[];
+};
+
+export type SlotRulesDocument = {
+  set_id: number;
+  name: string;
+  version: number;
+  status: string;
+  event: string;
+  vocabulary: {
+    roles: Array<{ key: string; label: string }>;
+    subject_tags: string[];
+    requirements: string[];
+    compound_ops: string[];
+    shot_types: string[];
+    pose_types: string[];
+    treatments: string[];
+  };
+  extra_subject_tags: string[];
+  files: SlotRuleFile[];
+  problems: string[];
+  unknown_slots?: string[];
+  rejected_tags?: string[];
+};
+
+export async function getSlotRules(setId: number): Promise<SlotRulesDocument> {
+  const r = await fetch(`${API_BASE}/admin/template-sets/${setId}/slot-rules`, { headers: authHeaders() });
+  if (!r.ok) await readError(r);
+  return r.json();
+}
+
+export async function saveSlotRules(
+  setId: number,
+  body: { extra_subject_tags: string[]; slots: Array<Record<string, unknown>> }
+): Promise<SlotRulesDocument> {
+  const r = await fetch(`${API_BASE}/admin/template-sets/${setId}/slot-rules`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...authHeaders() },
+    body: JSON.stringify(body),
+  });
+  if (!r.ok) await readError(r);
+  return r.json();
+}
+
+export async function downloadSlotRules(setId: number, kind: "json" | "csv"): Promise<void> {
+  const r = await fetch(`${API_BASE}/admin/template-sets/${setId}/slot-rules.${kind}`, { headers: authHeaders() });
+  if (!r.ok) await readError(r);
+  const blob = await r.blob();
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `set-${setId}-slot-rules.${kind}`;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+export async function renderPreview(image: Blob, ops: unknown[], treatment?: string): Promise<{ url: string; problems: string[] }> {
+  const body = new FormData();
+  body.set("image", image, "proxy.jpg");
+  body.set("ops", JSON.stringify(ops));
+  if (treatment) body.set("treatment", treatment);
+  const r = await fetch(`${API_BASE}/render/?target=preview`, { method: "POST", body });
+  if (!r.ok) await readError(r);
+  let problems: string[] = [];
+  try {
+    problems = JSON.parse(r.headers.get("X-Render-Problems") || "[]");
+  } catch {
+    problems = [];
+  }
+  return { url: URL.createObjectURL(await r.blob()), problems };
+}
+
+export async function saveAlbumEdits(albumId: number, ops: unknown[]) {
+  const r = await fetch(`${API_BASE}/albums/${albumId}/edits`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...authHeaders() },
+    body: JSON.stringify({ ops }),
+  });
+  if (!r.ok) await readError(r);
+  return r.json();
+}
+
+export async function importSlotRules(setId: number, file: File): Promise<SlotRulesDocument> {
+  const body = new FormData();
+  body.set("file", file);
+  const r = await fetch(`${API_BASE}/admin/template-sets/${setId}/slot-rules/import`, {
+    method: "POST",
+    headers: authHeaders(),
+    body,
+  });
+  if (!r.ok) await readError(r);
+  return r.json();
+}
+
+export async function listPublishedTemplateSets(filters: {
+  event: string;
+  look: string;
+  orientation: string;
+  size: string;
+}): Promise<TemplateSet[]> {
+  const params = new URLSearchParams(filters);
+  const r = await fetch(`${API_BASE}/template-sets/?${params}`, { headers: authHeaders() });
+  if (!r.ok) await readError(r);
+  return r.json();
+}
+
+export async function getPublishedTemplateSet(setId: number): Promise<TemplateSet> {
+  const r = await fetch(`${API_BASE}/template-sets/${setId}`, { headers: authHeaders() });
+  if (!r.ok) await readError(r);
+  return r.json();
+}
+
+export async function listRenderJobs(albumId: number) {
+  const r = await fetch(`${API_BASE}/albums/${albumId}/render-jobs`, { headers: authHeaders() });
+  if (!r.ok) await readError(r);
+  return r.json() as Promise<
+    Array<{ id: number; status: string; error_message?: string | null; output_pdf_url?: string | null }>
+  >;
 }

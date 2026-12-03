@@ -1,361 +1,212 @@
 "use client";
 
-import { useState, useEffect, Suspense } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import Link from "next/link";
-import { listAlbumSheets, listIdentities, createSlotRule, getSlotRule, updateSlotRule } from "@/lib/api";
-import { StudioShell } from "@/components/browse/StudioShell";
+import { FlowShell } from "@/components/thoranam/FlowShell";
+import {
+  createSlotRule,
+  getSlotRule,
+  listAlbumSheets,
+  listIdentities,
+  updateSlotRule,
+  type AlbumSheet,
+} from "@/lib/api";
+import { hrefFor } from "@/lib/flow";
+import { slotChapter, slotTitle } from "@/lib/review/slotInfo";
 
-const LOGIC_OPS = ["AND", "OR", "NOT", "NAND", "NOR"] as const;
-const POSE_TYPES = ["full_body", "half_body", "close_up"];
+type Person = { id: number; label: string; role?: string };
+type Level = "required" | "optional" | "off";
 
-function SlotRulesPageContent() {
+function roleName(role: string) {
+  const known: Record<string, string> = {
+    bride: "Bride",
+    groom: "Groom",
+    bride_mother: "Bride's mother",
+    bride_father: "Bride's father",
+    groom_mother: "Groom's mother",
+    groom_father: "Groom's father",
+  };
+  return known[role] || role.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function briefOf(slot: AlbumSheet["slots"][number]) {
+  const ins = slot.instructions || {};
+  const brief = (ins.brief && typeof ins.brief === "object" ? ins.brief : ins) as Record<string, unknown>;
+  const roles = (brief.must_include_roles as string[]) || (ins.must_include_roles as string[]) || [];
+  return {
+    text: String(ins.text || brief.free_text || ""),
+    roles,
+    min: brief.min_faces ?? ins.min_faces,
+    max: brief.max_faces ?? ins.max_faces,
+    scene: String(brief.scene_type || ins.scene_type || ""),
+    kind: String(brief.sheet_kind || ins.sheet_kind || ""),
+  };
+}
+
+function SlotsInner() {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const albumId = searchParams.get("albumId");
-  const isDemo = searchParams.get("demo") === "1";
-  const [sheets, setSheets] = useState<
-    Array<{
-      id: number;
-      order: number;
-      slots: Array<{
-        id: number;
-        slot_id_in_layout: string;
-        status: string;
-        preview_url?: string;
-      }>;
-    }>
-  >([]);
-  const [identities, setIdentities] = useState<Array<{ id: number; label: string }>>([]);
-  const [loading, setLoading] = useState(true);
+  const albumId = useSearchParams().get("albumId");
+  const [sheets, setSheets] = useState<AlbumSheet[]>([]);
+  const [people, setPeople] = useState<Person[]>([]);
+  const [levels, setLevels] = useState<Record<string, Level>>({});
+  const [active, setActive] = useState<number | null>(null);
   const [error, setError] = useState("");
-  const [editingSlotId, setEditingSlotId] = useState<number | null>(null);
-  const [ruleForm, setRuleForm] = useState<{
-    must_include: number[];
-    must_not_include: number[];
-    min_faces: number;
-    max_faces: number | "";
-    min_quality_score: number;
-    pose_type: string;
-    required_objects: string;
-  }>({
-    must_include: [],
-    must_not_include: [],
-    min_faces: 0,
-    max_faces: "",
-    min_quality_score: 0,
-    pose_type: "",
-    required_objects: "",
-  });
-  const [ruleId, setRuleId] = useState<number | null>(null);
-  const [saving, setSaving] = useState(false);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!albumId) {
-      router.replace("/config");
-      return;
-    }
-    load();
-  }, [albumId, router]);
-
-  async function load() {
     if (!albumId) return;
-    try {
-      const [s, i] = await Promise.all([
-        listAlbumSheets(Number(albumId)),
-        listIdentities(Number(albumId)),
-      ]);
-      setSheets(s);
-      setIdentities(i);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load");
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function openEditor(slotId: number) {
-    setEditingSlotId(slotId);
-    try {
-      const rule = await getSlotRule(slotId);
-      if (rule) {
-        setRuleId(rule.id);
-        setRuleForm({
-          must_include: rule.must_include || [],
-          must_not_include: rule.must_not_include || [],
-          min_faces: rule.min_faces ?? 0,
-          max_faces: rule.max_faces ?? "",
-          min_quality_score: rule.min_quality_score ?? 0,
-          pose_type: rule.pose_type || "",
-          required_objects: (rule.required_objects || []).join(", "),
-        });
-      } else {
-        setRuleId(null);
-        setRuleForm({
-          must_include: [],
-          must_not_include: [],
-          min_faces: 0,
-          max_faces: "",
-          min_quality_score: 0,
-          pose_type: "",
-          required_objects: "",
-        });
+    (async () => {
+      try {
+        const [s, ids] = await Promise.all([
+          listAlbumSheets(Number(albumId)),
+          listIdentities(Number(albumId)),
+        ]);
+        setSheets(s);
+        setPeople(ids.map((p) => ({ id: p.id, label: p.label, role: (p as { role_key?: string }).role_key || "" })));
+        const first = s[0]?.slots[0]?.id ?? null;
+        setActive(first);
+        const next: Record<string, Level> = {};
+        for (const sheet of s) {
+          for (const slot of sheet.slots) {
+            const rule = await getSlotRule(slot.id).catch(() => null);
+            const stored = (rule?.logic_json?.face_levels as Array<{ identity_id: number; level: Level }> | undefined) || [];
+            const required = new Set<number>(rule?.must_include || []);
+            for (const p of ids) {
+              const hit = stored.find((f) => f.identity_id === p.id);
+              next[`${slot.id}:${p.id}`] = hit?.level || (required.has(p.id) ? "required" : "off");
+            }
+          }
+        }
+        setLevels(next);
+      } catch (e) {
+        setError("The windows could not be loaded. Reload to try again.");
+      } finally {
+        setLoading(false);
       }
-    } catch {
-      setRuleId(null);
-      setRuleForm({
-        must_include: [],
-        must_not_include: [],
-        min_faces: 0,
-        max_faces: "",
-        min_quality_score: 0,
-        pose_type: "",
-        required_objects: "",
-      });
-    }
+    })();
+  }, [albumId]);
+
+  function setLevel(slotId: number, personId: number, level: Level) {
+    setLevels((m) => ({ ...m, [`${slotId}:${personId}`]: level }));
   }
 
-  function toggleIdentity(list: "must_include" | "must_not_include", id: number) {
-    setRuleForm((prev) => {
-      const arr = prev[list].includes(id)
-        ? prev[list].filter((x) => x !== id)
-        : [...prev[list], id];
-      return { ...prev, [list]: arr };
-    });
-  }
-
-  async function saveRule() {
-    if (editingSlotId == null) return;
-    setError("");
-    setSaving(true);
-    try {
-      const payload = {
-        must_include: ruleForm.must_include,
-        must_not_include: ruleForm.must_not_include,
-        min_faces: ruleForm.min_faces,
-        max_faces: ruleForm.max_faces === "" ? undefined : Number(ruleForm.max_faces),
-        min_quality_score: ruleForm.min_quality_score,
-        pose_type: ruleForm.pose_type || undefined,
-        required_objects: ruleForm.required_objects
-          ? ruleForm.required_objects.split(",").map((s) => s.trim()).filter(Boolean)
-          : undefined,
-      };
-      if (ruleId) {
-        await updateSlotRule(ruleId, payload);
-      } else {
-        await createSlotRule({ slot_id: editingSlotId, ...payload });
+  async function save() {
+    if (!albumId) return;
+    for (const sheet of sheets) {
+      for (const slot of sheet.slots) {
+        const faces = people
+          .map((p) => ({ identity_id: p.id, level: levels[`${slot.id}:${p.id}`] || "off" }))
+          .filter((f) => f.level !== "off");
+        const must_include = faces.filter((f) => f.level === "required").map((f) => f.identity_id);
+        const payload = { must_include, logic_json: { face_levels: faces } };
+        const existing = await getSlotRule(slot.id).catch(() => null);
+        if (existing?.id) await updateSlotRule(existing.id, payload);
+        else if (faces.length) await createSlotRule({ slot_id: slot.id, ...payload });
       }
-      setEditingSlotId(null);
-      await load();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Save failed");
-    } finally {
-      setSaving(false);
     }
+    router.push(hrefFor("upload", albumId));
   }
 
-  if (!albumId) return null;
-  if (loading) {
-    return (
-      <StudioShell>
-        <p className="px-4 pt-10 text-white/50 sm:px-8">Loading…</p>
-      </StudioShell>
-    );
-  }
+  const flat = sheets.flatMap((sh) => sh.slots.map((slot) => ({ sheet: sh, slot })));
+  const current = flat.find((x) => x.slot.id === active) || flat[0];
+
+  const sheetIds = Array.from(new Set(flat.map((x) => x.sheet.id)));
+  const sheetNo = current ? sheetIds.indexOf(current.sheet.id) + 1 : 1;
+  const brief = current ? briefOf(current.slot) : null;
+  const level = (slotId: number, personId: number): Level => levels[`${slotId}:${personId}`] || "off";
 
   return (
-    <StudioShell>
-      <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
-      <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[var(--studio-foil)]">Slots</p>
-      <h1 className="font-display mt-2 text-4xl text-[var(--studio-paper)]">Slot rules &amp; logic</h1>
-      <p className="mt-2 text-white/50">Define who should appear in each slot (optional)</p>
-      <div className="mt-8">
-      {error && (
-        <div className="mb-6 rounded-xl border border-red-500/30 bg-red-950/40 px-4 py-3 text-red-200">
-          {error}
-        </div>
-      )}
-
-      <div className="space-y-6">
-        {sheets.map((sheet) => (
-          <div key={sheet.id} className="rounded-sm border border-white/10 bg-white/[0.03] p-4">
-            <h3 className="text-lg font-semibold text-[var(--studio-paper)]">Sheet {sheet.order + 1}</h3>
-            <div className="mt-3 flex flex-wrap gap-2">
-              {sheet.slots.map((slot) => (
+    <FlowShell
+      step="slots"
+      albumId={albumId}
+      kicker="Step 06 · Slot rules"
+      headline="Who must be in *each* photo window?"
+      lede="Mark each person Required or Optional for a window. The catalog already says which roles and how many faces each window expects."
+      onNext={save}
+      nextDisabled={!albumId || loading}
+      meta={loading ? "Reading the windows" : `${flat.length} windows`}
+    >
+      {error ? <div className="note state-error" role="alert" style={{ marginBottom: 12 }}>{error}</div> : null}
+      {loading ? <div className="state loading-state" aria-busy="true"><span>Reading the windows</span></div> : null}
+      {!loading && flat.length === 0 ? (
+        <div className="state empty-state"><b>No windows yet</b><span>Choose a template in Gambits first. The windows and their briefs come from that template.</span></div>
+      ) : null}
+      {current && brief ? (
+        <div className="sl">
+          <div className="sl-stage">
+            <div className="sl-tabs" role="tablist" aria-label="Spreads">
+              {sheetIds.map((id, i) => (
+                <button key={id} type="button" role="tab" aria-selected={id === current.sheet.id} className={id === current.sheet.id ? "on" : ""} onClick={() => setActive(flat.find((x) => x.sheet.id === id)!.slot.id)}>{String(i + 1).padStart(2, "0")}</button>
+              ))}
+            </div>
+            <div className="sl-paper">
+              {flat.filter((x) => x.sheet.id === current.sheet.id).map(({ slot }) => (
                 <button
                   key={slot.id}
                   type="button"
-                  onClick={() => openEditor(slot.id)}
-                  className={`rounded-sm border-2 px-4 py-2 text-sm font-medium transition ${
-                    editingSlotId === slot.id
-                      ? "border-[var(--studio-foil)] bg-[var(--studio-foil)]/15 text-[var(--studio-foil)]"
-                      : "border-white/15 text-white/70 hover:border-[var(--studio-foil)]/60"
-                  }`}
+                  className={`sl-win ${slot.id === current.slot.id ? "on" : ""}`}
+                  style={{ left: `${slot.x_pct || 0}%`, top: `${slot.y_pct || 0}%`, width: `${slot.width_pct || 10}%`, height: `${slot.height_pct || 10}%` }}
+                  onClick={() => setActive(slot.id)}
+                  aria-label={slotTitle(slot.slot_id_in_layout)}
                 >
-                  Slot {slot.slot_id_in_layout}
+                  <span>{slotTitle(slot.slot_id_in_layout)}</span>
                 </button>
               ))}
+              <i className="gb-fold" />
             </div>
+            <p className="sl-cap">Spread {String(sheetNo).padStart(2, "0")} of {String(sheetIds.length).padStart(2, "0")} · click a window to set who must be in it</p>
           </div>
-        ))}
-      </div>
-
-      {editingSlotId != null && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-sm border border-white/10 bg-[#161310] p-5">
-            <h3 className="text-lg font-semibold text-[var(--studio-paper)]">Rule for slot</h3>
-            <div className="mt-4 space-y-4">
-              <div>
-                <span className="block text-sm font-medium text-white/70">
-                  Must include (identities)
-                </span>
-                <div className="mt-1 flex flex-wrap gap-2">
-                  {identities.map((i) => (
-                    <button
-                      key={i.id}
-                      type="button"
-                      onClick={() => toggleIdentity("must_include", i.id)}
-                      className={`rounded-lg px-3 py-1 text-sm ${
-                        ruleForm.must_include.includes(i.id)
-                          ? "bg-[var(--studio-foil)] text-white"
-                          : "bg-white/10 text-white/70"
-                      }`}
-                    >
-                      {i.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div>
-                <span className="block text-sm font-medium text-white/70">
-                  Must NOT include
-                </span>
-                <div className="mt-1 flex flex-wrap gap-2">
-                  {identities.map((i) => (
-                    <button
-                      key={i.id}
-                      type="button"
-                      onClick={() => toggleIdentity("must_not_include", i.id)}
-                      className={`rounded-lg px-3 py-1 text-sm ${
-                        ruleForm.must_not_include.includes(i.id)
-                          ? "bg-amber-600 text-white"
-                          : "bg-white/10 text-white/70"
-                      }`}
-                    >
-                      {i.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <label>
-                  <span className="block text-sm font-medium">Min faces</span>
-                  <input
-                    type="number"
-                    min={0}
-                    value={ruleForm.min_faces}
-                    onChange={(e) =>
-                      setRuleForm((p) => ({ ...p, min_faces: Number(e.target.value) || 0 }))
-                    }
-                    className="mt-1 w-full rounded-lg border border-white/15 px-3 py-2 bg-white/5 text-white"
-                  />
-                </label>
-                <label>
-                  <span className="block text-sm font-medium">Max faces</span>
-                  <input
-                    type="number"
-                    min={0}
-                    value={ruleForm.max_faces}
-                    onChange={(e) =>
-                      setRuleForm((p) => ({
-                        ...p,
-                        max_faces: e.target.value === "" ? "" : Number(e.target.value),
-                      }))
-                    }
-                    className="mt-1 w-full rounded-lg border border-white/15 px-3 py-2 bg-white/5 text-white"
-                    placeholder="Any"
-                  />
-                </label>
-              </div>
-              <label>
-                <span className="block text-sm font-medium">Min quality score</span>
-                <input
-                  type="number"
-                  min={0}
-                  step={0.1}
-                  value={ruleForm.min_quality_score}
-                  onChange={(e) =>
-                    setRuleForm((p) => ({ ...p, min_quality_score: Number(e.target.value) || 0 }))
-                  }
-                  className="mt-1 w-full rounded-lg border border-white/15 px-3 py-2 bg-white/5 text-white"
-                />
-              </label>
-              <label>
-                <span className="block text-sm font-medium">Pose type</span>
-                <select
-                  value={ruleForm.pose_type}
-                  onChange={(e) => setRuleForm((p) => ({ ...p, pose_type: e.target.value }))}
-                  className="mt-1 w-full rounded-lg border border-white/15 px-3 py-2 bg-white/5 text-white"
-                >
-                  <option value="">Any</option>
-                  {POSE_TYPES.map((p) => (
-                    <option key={p} value={p}>
-                      {p.replace("_", " ")}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                <span className="block text-sm font-medium">Required objects (comma-separated)</span>
-                <input
-                  type="text"
-                  value={ruleForm.required_objects}
-                  onChange={(e) =>
-                    setRuleForm((p) => ({ ...p, required_objects: e.target.value }))
-                  }
-                  placeholder="cake, flowers, stage"
-                  className="mt-1 w-full rounded-lg border border-white/15 px-3 py-2 bg-white/5 text-white"
-                />
-              </label>
-            </div>
-            <div className="mt-6 flex gap-3">
-              <button
-                type="button"
-                onClick={saveRule}
-                disabled={saving}
-                className="rounded-xl bg-[var(--studio-foil)] px-4 py-2 font-medium text-white hover:brightness-110 disabled:opacity-50"
-              >
-                {saving ? "Saving…" : "Save"}
-              </button>
-              <button
-                type="button"
-                onClick={() => setEditingSlotId(null)}
-                className="rounded-xl border border-white/15 px-4 py-2 text-white/70"
-              >
-                Cancel
-              </button>
-            </div>
+          <div className="sl-side">
+            {flat.filter((x) => x.sheet.id === current.sheet.id).map(({ slot }) => {
+              const b = briefOf(slot);
+              const on = slot.id === current.slot.id;
+              const fill = (slot.instructions?.fill || {}) as { warning?: string };
+              return (
+                <section key={slot.id} className={`sl-card ${on ? "on" : ""}`}>
+                  <button type="button" className="sl-head" onClick={() => setActive(slot.id)}>
+                    <span className="rs-label">{slotChapter(null, slot.slot_id_in_layout) || "Window"}{b.kind ? ` · ${b.kind}` : ""}</span>
+                    <b>{slotTitle(slot.slot_id_in_layout)}</b>
+                  </button>
+                  <div className="chips">
+                    {b.roles.map((r) => <span key={r} className="chip req">{roleName(r)}</span>)}
+                    {b.min != null ? <span className="chip">{String(b.min)}{b.max != null && b.max !== b.min ? `–${String(b.max)}` : ""} faces</span> : null}
+                  </div>
+                  {b.text ? <p className="sl-text">{plain(b.text)}</p> : null}
+                  {fill.warning ? <p className="sl-warn">{fill.warning}</p> : null}
+                  {on ? (
+                    people.length === 0 ? <p className="muted" style={{ margin: 0, fontSize: 13 }}>Register faces first. Only registered people can be marked Required or Optional.</p> : (
+                      <div className="sl-people">
+                        {people.map((p) => {
+                          const lv = level(slot.id, p.id);
+                          return (
+                            <div key={p.id} className="sl-person">
+                              <span>{p.label}{p.role ? <em>{roleName(p.role)}</em> : null}</span>
+                              <span className="tri">
+                                <button type="button" className={lv === "required" ? "r" : ""} onClick={() => setLevel(slot.id, p.id, lv === "required" ? "off" : "required")}>Required</button>
+                                <button type="button" className={lv === "optional" ? "o" : ""} onClick={() => setLevel(slot.id, p.id, lv === "optional" ? "off" : "optional")}>Optional</button>
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )
+                  ) : null}
+                </section>
+              );
+            })}
+            <p className="muted" style={{ fontSize: 12.5, margin: "4px 2px 0" }}>Rules are saved when you continue to the album photos.</p>
           </div>
         </div>
-      )}
-
-      <div className="mt-8 flex gap-3">
-        <Link
-          href={`/upload?albumId=${albumId}${isDemo ? "&demo=1" : ""}`}
-          className="rounded-xl bg-[var(--studio-foil)] px-6 py-3 font-semibold text-[#100e0c] transition hover:brightness-110"
-        >
-          Continue to slot requirements &amp; upload
-        </Link>
-      </div>
-    </div></div>
-    </StudioShell>
+      ) : null}
+    </FlowShell>
   );
 }
 
-export default function SlotRulesPage() {
-  return (
-    <Suspense fallback={null}>
-      <SlotRulesPageContent />
-    </Suspense>
-  );
+/** Keeps the human part of a catalog brief and drops the machine tail ("People: ... Count ..."). */
+function plain(text: string) {
+  return text.replace(/\s*People:[\s\S]*$/, "").replace(/^Required ritual moment\.\s*/i, "").trim();
+}
+
+export default function SlotsPage() {
+  return <Suspense fallback={<div className="page" />}><SlotsInner /></Suspense>;
 }

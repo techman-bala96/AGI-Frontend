@@ -1,24 +1,9 @@
 {
   "name": "Album Generation Intelligence",
   "short_name": "Album Generation Intelligence",
-  "description": "Cinematic album browse and Photoshop-class editing for event photography",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#07080b",
-  "theme_color": "#07080b",
-  "orientation": "any",
-  "icons": [
-    {
-      "src": "/icon-192.png",
-      "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "any maskable"
-    },
-    {
-      "src": "/icon-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any maskable"
-    }
-  ]
+  "background_color": "#14110F",
+  "theme_color": "#14110F",
+  "icons": [{ "src": "/brand/mark.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
 }

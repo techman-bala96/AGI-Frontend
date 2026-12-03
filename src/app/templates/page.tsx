@@ -1,530 +1,392 @@
 "use client";
 
-import { useState, useEffect, useMemo, Suspense } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { FlowShell } from "@/components/thoranam/FlowShell";
 import {
   getAlbum,
   getAvailableTemplates,
+  getEventTypes,
+  listIdentities,
+  listPublishedTemplateSets,
+  me,
   selectTemplate,
   updateAlbum,
   type AvailableTemplate,
-  type AvailableTemplateFilters,
   type StyleFamilyFilter,
+  type TemplateSet,
 } from "@/lib/api";
-import { StudioShell } from "@/components/browse/StudioShell";
-import { PosterRail } from "@/components/browse/PosterRail";
-import { PosterCard } from "@/components/browse/PosterCard";
-import { FilterChips } from "@/components/browse/FilterChips";
-import { useScrollReveal } from "@/components/browse/useScrollReveal";
+import { hrefFor } from "@/lib/flow";
+import { lookForApi, lookTitle, sizeLabel, TEMPLATE_SIZES } from "@/lib/templateCatalog";
+import { AuthThumb } from "@/components/thoranam/FileReport";
+import { BlankSpread, type RegistryPerson } from "@/components/thoranam/BlankSpread";
 
-const STYLE_FAMILIES: Array<{
-  value: StyleFamilyFilter;
-  label: string;
-  tagline: string;
-  description: string;
-}> = [
-  {
-    value: "traditional",
-    label: "Traditional",
-    tagline: "Traditional",
-    description:
-      "Timeless composition. Classic storytelling. Perfectly structured albums with heritage and elegance.",
-  },
-  {
-    value: "candid",
-    label: "Candid",
-    tagline: "Candid",
-    description:
-      "Natural moments. Real emotions. Candid storytelling captured with authenticity and soul.",
-  },
-  {
-    value: "both",
-    label: "Traditional + Candid",
-    tagline: "Combined",
-    description:
-      "One album, both expressions — ceremonial structure and candid moments together.",
-  },
-];
-
-function parseLookParam(raw: string | null): StyleFamilyFilter | null {
-  const v = (raw || "").toLowerCase();
-  if (v === "traditional" || v === "candid" || v === "both") return v;
-  if (v === "combined" || v === "traditional_candid" || v === "traditional+candid") return "both";
-  return null;
-}
-
-/** Page sizes depend on orientation — Orientation is chosen first. */
-const SHEET_SIZES_BY_ORIENTATION: Record<
-  "PORTRAIT" | "LANDSCAPE",
-  Array<{ value: string; label: string }>
-> = {
-  PORTRAIT: [
-    { value: "15x28", label: "15×28" },
-    { value: "8x10", label: "8×10" },
-    { value: "10x15", label: "10×15" },
-    { value: "12x18", label: "12×18" },
-    { value: "12x12", label: "12×12" },
-  ],
-  LANDSCAPE: [
-    { value: "16x12", label: "16×12" },
-    { value: "12x36", label: "12×36" },
-    { value: "10x8", label: "10×8" },
-    { value: "18x12", label: "18×12" },
-    { value: "12x12", label: "12×12" },
-  ],
-};
-
-const DPI_OPTIONS = [
-  { value: 300, label: "300 dpi" },
-  { value: 150, label: "150 dpi" },
-  { value: 600, label: "600 dpi" },
-];
-
-const BIT_OPTIONS = [
-  { value: 8, label: "8-bit" },
-  { value: 16, label: "16-bit" },
-  { value: 32, label: "32-bit" },
-];
-
-const ORIENTATION_OPTIONS = [
-  { value: "PORTRAIT", label: "Portrait" },
-  { value: "LANDSCAPE", label: "Landscape" },
-];
-
-function normalizeSize(s: string | undefined | null): string {
+function normSize(s?: string | null) {
   return (s || "").toLowerCase().replace(/×/g, "x").replace(/\s+/g, "");
 }
 
-function normalizeOrientation(o: string | undefined | null): "LANDSCAPE" | "PORTRAIT" {
-  const v = (o || "").toUpperCase();
-  return v === "PORTRAIT" ? "PORTRAIT" : "LANDSCAPE";
-}
-
-function defaultSizeForOrientation(orientation: "PORTRAIT" | "LANDSCAPE"): string {
-  return SHEET_SIZES_BY_ORIENTATION[orientation][0]!.value;
-}
-
-function sizeAllowedForOrientation(
-  size: string,
-  orientation: "PORTRAIT" | "LANDSCAPE"
-): boolean {
-  const n = normalizeSize(size);
-  return SHEET_SIZES_BY_ORIENTATION[orientation].some((o) => o.value === n);
-}
-
-const DEMO_GAMBITS: AvailableTemplate[] = [
-  { id: "demo-c-1", orientation: "LANDSCAPE", min_sheets: 12, max_sheets: 40, version: "1", style_family: "candid", style_tags: ["candid"], sheet_size: "16x12", resolution_dpi: 300, bit_depth: 16 },
-  { id: "demo-c-2", orientation: "LANDSCAPE", min_sheets: 10, max_sheets: 36, version: "1", style_family: "candid", style_tags: ["candid"], sheet_size: "12x36", resolution_dpi: 300, bit_depth: 16 },
-  { id: "demo-c-3", orientation: "PORTRAIT", min_sheets: 16, max_sheets: 48, version: "1", style_family: "candid", style_tags: ["candid"], sheet_size: "15x28", resolution_dpi: 300, bit_depth: 16 },
-  { id: "demo-c-4", orientation: "PORTRAIT", min_sheets: 14, max_sheets: 40, version: "1", style_family: "candid", style_tags: ["candid"], sheet_size: "8x10", resolution_dpi: 300, bit_depth: 16 },
-  { id: "demo-t-1", orientation: "LANDSCAPE", min_sheets: 20, max_sheets: 60, version: "1", style_family: "traditional", style_tags: ["traditional"], sheet_size: "16x12", resolution_dpi: 300, bit_depth: 16 },
-  { id: "demo-t-2", orientation: "LANDSCAPE", min_sheets: 18, max_sheets: 50, version: "1", style_family: "traditional", style_tags: ["traditional"], sheet_size: "10x8", resolution_dpi: 300, bit_depth: 16 },
-  { id: "demo-t-3", orientation: "PORTRAIT", min_sheets: 24, max_sheets: 72, version: "1", style_family: "traditional", style_tags: ["traditional"], sheet_size: "15x28", resolution_dpi: 300, bit_depth: 16 },
-  { id: "demo-t-4", orientation: "PORTRAIT", min_sheets: 22, max_sheets: 64, version: "1", style_family: "traditional", style_tags: ["traditional"], sheet_size: "12x18", resolution_dpi: 300, bit_depth: 16 },
-];
-
-function templateFamilyKey(t: AvailableTemplate): "traditional" | "candid" | "other" {
-  const fam = (t.style_family || "").toLowerCase();
-  if (fam === "traditional" || fam === "candid") return fam;
-  const tags = (t.style_tags || []).map((x) => (x || "").toLowerCase());
-  if (tags.some((v) => v === "traditional" || v.includes("traditional"))) return "traditional";
-  if (tags.some((v) => v === "candid" || v.includes("candid"))) return "candid";
-  if (fam === "both" || (fam.includes("traditional") && fam.includes("candid"))) return "traditional";
-  return "other";
-}
-
-function matchesStyleFamily(t: AvailableTemplate, family: StyleFamilyFilter): boolean {
-  if (family === "both") {
-    const key = templateFamilyKey(t);
-    return key === "traditional" || key === "candid";
+async function publishedSizes(slug: string, family: string, ori: string) {
+  const found: string[] = [];
+  for (const candidate of TEMPLATE_SIZES) {
+    try {
+      const list = await listPublishedTemplateSets({
+        event: slug,
+        look: lookForApi(family),
+        orientation: ori.toLowerCase(),
+        size: candidate,
+      });
+      if (list.length) found.push(candidate);
+    } catch {
+      /* This size has no published set. */
+    }
   }
-  const needle = family.toLowerCase();
-  if (t.style_family) {
-    const fam = t.style_family.toLowerCase();
-    if (fam === needle) return true;
-    if (fam === "both") return true;
-  }
-  const tags = t.style_tags || [];
-  if (tags.length === 0) return false;
-  return tags.some((tag) => {
-    const v = (tag || "").toLowerCase();
-    return v === needle || v.startsWith(needle) || v.includes(needle);
+  return found;
+}
+
+function newestFirst(list: TemplateSet[]) {
+  return [...list].sort((a, b) => {
+    const ap = a.published_at || "";
+    const bp = b.published_at || "";
+    if (ap !== bp) return ap < bp ? 1 : -1;
+    return b.id - a.id;
   });
 }
 
-function matchesOrientation(t: AvailableTemplate, orientation: "LANDSCAPE" | "PORTRAIT"): boolean {
-  return normalizeOrientation(t.orientation) === orientation;
-}
-
-function TemplatesPageContent() {
+function GambitsInner() {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const albumId = searchParams.get("albumId");
-  const isDemo = searchParams.get("demo") === "1";
-  const lookFromQuery = parseLookParam(searchParams.get("look"));
-  const orientationFromQuery = searchParams.get("orientation")
-    ? normalizeOrientation(searchParams.get("orientation"))
-    : null;
-  const sizeFromQuery = searchParams.get("size") || searchParams.get("sheet_size");
-  const railsRef = useScrollReveal<HTMLDivElement>();
-
-  const initialOrientation = orientationFromQuery || "PORTRAIT";
-  const initialSize =
-    sizeFromQuery && sizeAllowedForOrientation(sizeFromQuery, initialOrientation)
-      ? normalizeSize(sizeFromQuery)
-      : defaultSizeForOrientation(initialOrientation);
-
-  const initialDemoTemplates = isDemo
-    ? DEMO_GAMBITS.filter(
-        (t) =>
-          t.style_family === "candid" &&
-          matchesOrientation(t, initialOrientation) &&
-          normalizeSize(t.sheet_size) === initialSize
-      )
-    : [];
-
-  const [styleFamily, setStyleFamily] = useState<StyleFamilyFilter | null>(
-    lookFromQuery || (isDemo ? "candid" : null)
-  );
-  const [orientation, setOrientation] = useState<"LANDSCAPE" | "PORTRAIT">(initialOrientation);
-  const [sheetSize, setSheetSize] = useState(initialSize);
-  const [resolutionDpi, setResolutionDpi] = useState(300);
-  const [bitDepth, setBitDepth] = useState(16);
-  const [albumReady, setAlbumReady] = useState(isDemo);
-  const [templates, setTemplates] = useState<AvailableTemplate[]>(initialDemoTemplates);
-  const [selectedId, setSelectedId] = useState<string | null>(
-    isDemo ? initialDemoTemplates[0]?.id ?? null : null
-  );
-  const sizeOptions = SHEET_SIZES_BY_ORIENTATION[orientation];
-  const [loading, setLoading] = useState(false);
-  const [loadingAlbum, setLoadingAlbum] = useState(!isDemo);
-  const [saving, setSaving] = useState(false);
+  const params = useSearchParams();
+  const albumId = params.get("albumId");
+  const [orientation, setOrientation] = useState<"LANDSCAPE" | "PORTRAIT">("LANDSCAPE");
+  const [size, setSize] = useState<string>("");
+  const [look, setLook] = useState<StyleFamilyFilter>("both");
+  const [catalog, setCatalog] = useState<AvailableTemplate[]>([]);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [eventSlug, setEventSlug] = useState("");
+  const [sets, setSets] = useState<TemplateSet[]>([]);
+  const [setPick, setSetPick] = useState<number | null>(null);
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [view, setView] = useState<"library" | "sets">("sets");
+  const [samplePreview, setSamplePreview] = useState(false);
+  const [people, setPeople] = useState<RegistryPerson[]>([]);
+  const [role, setRole] = useState("");
+
+  async function loadSets(slug: string, family: string, ori: string, sheet: string) {
+    if (!slug || !sheet) {
+      setSets([]);
+      setSetPick(null);
+      return;
+    }
+    try {
+      const list = newestFirst(await listPublishedTemplateSets({
+        event: slug,
+        look: lookForApi(family),
+        orientation: ori.toLowerCase(),
+        size: normSize(sheet),
+      }));
+      setSets(list);
+      setSetPick(list[0]?.id ?? null);
+    } catch (e) {
+      setSets([]);
+      setSetPick(null);
+      setError("The studio sets could not be loaded. The built-in catalog still works.");
+    }
+  }
+
+  async function load(ori: "LANDSCAPE" | "PORTRAIT", family: StyleFamilyFilter, preferredSize?: string) {
+    if (!albumId) return "";
+    setLoading(true);
+    setError("");
+    let nextSize = normSize(preferredSize);
+    try {
+      const query = { orientation: ori, style_family: family, resolution_dpi: 300, bit_depth: 16, color_mode: "RGB" } as const;
+      // The catalog service can be busy drawing previews; one quiet retry before showing an error.
+      const list = await getAvailableTemplates(Number(albumId), query).catch(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 2500));
+        return getAvailableTemplates(Number(albumId), query);
+      });
+      setCatalog(list);
+      const sizes = Array.from(new Set(list.map((t) => normSize(t.sheet_size)).filter(Boolean)));
+      nextSize = nextSize && (sizes.includes(nextSize) || sizes.length === 0) ? nextSize : sizes[0] || nextSize;
+      setSize(nextSize);
+      setPicked((id) => (id && list.some((t) => t.id === id) ? id : null));
+    } catch {
+      setCatalog([]);
+      setSize(nextSize);
+      setError("The built-in catalog could not be reached. Try again in a moment.");
+    } finally {
+      setLoading(false);
+    }
+    return nextSize;
+  }
 
   useEffect(() => {
     if (!albumId) {
-      const t = setTimeout(() => router.replace("/config"), 50);
-      return () => clearTimeout(t);
-    }
-    if (isDemo) {
-      setLoadingAlbum(false);
-      setAlbumReady(true);
+      setLoading(false);
       return;
     }
-    let cancelled = false;
     (async () => {
       try {
-        const album = await getAlbum(Number(albumId));
-        if (cancelled) return;
-        // Orientation first, then clamp page size to that orientation's catalog
-        const nextOrientation = orientationFromQuery
-          ? orientationFromQuery
-          : album.orientation
-            ? normalizeOrientation(album.orientation)
-            : initialOrientation;
-        setOrientation(nextOrientation);
-        const rawSize = sizeFromQuery || album.album_size;
-        const nextSize =
-          rawSize && sizeAllowedForOrientation(rawSize, nextOrientation)
-            ? normalizeSize(rawSize)
-            : defaultSizeForOrientation(nextOrientation);
-        setSheetSize(nextSize);
-        if (album.bit_depth) setBitDepth(Number(album.bit_depth) || 16);
-        setAlbumReady(true);
-      } catch {
-        if (!cancelled) setAlbumReady(true);
-      } finally {
-        if (!cancelled) setLoadingAlbum(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [albumId, router, isDemo, orientationFromQuery, sizeFromQuery, initialOrientation]);
-
-  // Keep URL query order: orientation first, then size (plus look/demo/albumId)
-  useEffect(() => {
-    if (!albumId || typeof window === "undefined") return;
-    const params = new URLSearchParams(window.location.search);
-    params.set("albumId", albumId);
-    // Stable filter order in the query string
-    params.delete("orientation");
-    params.delete("size");
-    params.delete("sheet_size");
-    params.set("orientation", orientation);
-    params.set("size", sheetSize);
-    if (styleFamily) params.set("look", styleFamily);
-    if (isDemo) params.set("demo", "1");
-    const qs = params.toString();
-    const next = `${window.location.pathname}?${qs}`;
-    if (next !== `${window.location.pathname}${window.location.search}`) {
-      router.replace(next, { scroll: false });
-    }
-  }, [albumId, orientation, sheetSize, styleFamily, isDemo, router]);
-
-  function handleOrientationChange(next: "PORTRAIT" | "LANDSCAPE") {
-    setOrientation(next);
-    setSheetSize((prev) =>
-      sizeAllowedForOrientation(prev, next) ? normalizeSize(prev) : defaultSizeForOrientation(next)
-    );
-  }
-
-  const filters: AvailableTemplateFilters | null = useMemo(() => {
-    if (!styleFamily) return null;
-    return {
-      style_family: styleFamily,
-      // API / state: orientation drives available sizes
-      orientation,
-      sheet_size: sheetSize,
-      resolution_dpi: resolutionDpi,
-      bit_depth: bitDepth,
-      color_mode: "RGB",
-    };
-  }, [styleFamily, orientation, sheetSize, resolutionDpi, bitDepth]);
-
-  useEffect(() => {
-    if (!albumId || !filters || !albumReady) return;
-    if (isDemo) {
-      const demo = DEMO_GAMBITS.filter(
-        (t) =>
-          matchesStyleFamily(t, filters.style_family!) &&
-          matchesOrientation(t, filters.orientation!)
-      ).map((t) => ({
-        ...t,
-        sheet_size: filters.sheet_size,
-        resolution_dpi: filters.resolution_dpi,
-        bit_depth: filters.bit_depth,
-        orientation: filters.orientation!,
-      }));
-      setTemplates(demo);
-      setSelectedId(demo[0]?.id ?? null);
-      return;
-    }
-    let cancelled = false;
-    setLoading(true);
-    setError("");
-    setSelectedId(null);
-    (async () => {
-      try {
-        try {
-          await updateAlbum(Number(albumId), { album_size: filters.sheet_size });
-        } catch {
-          /* non-fatal */
+        const [album, events] = await Promise.all([getAlbum(Number(albumId)), getEventTypes()]);
+        const ori = String(album.orientation || "LANDSCAPE").toUpperCase() === "PORTRAIT" ? "PORTRAIT" : "LANDSCAPE";
+        const family = (album.style_family || "both") as StyleFamilyFilter;
+        const slug = events.find((event) => event.id === album.event_type_id)?.slug || "";
+        setOrientation(ori);
+        setLook(family);
+        setEventSlug(slug);
+        let sheet = await load(ori, family, normSize(album.album_size));
+        if (!sheet && slug) {
+          const extra = await publishedSizes(slug, family, ori);
+          if (extra.length) {
+            sheet = extra[0];
+            setSize(sheet);
+            setError("");
+          }
         }
-        const list = await getAvailableTemplates(Number(albumId), filters);
-        if (cancelled) return;
-        // Client refine: style + orientation (backends may ignore unknown params)
-        const byStyle = list.filter((t) => matchesStyleFamily(t, filters.style_family!));
-        const byOrientation = byStyle.filter((t) =>
-          matchesOrientation(t, filters.orientation!)
-        );
-        const refined =
-          byOrientation.length > 0
-            ? byOrientation
-            : byStyle.length > 0
-              ? byStyle
-              : list;
-        // If API ignored orientation and returned mixed, keep client-filtered set when any match
-        const oriented =
-          byOrientation.length > 0
-            ? byOrientation
-            : refined.filter((t) => matchesOrientation(t, filters.orientation!));
-        const finalList = oriented.length > 0 ? oriented : refined;
-        setTemplates(finalList);
-        if (finalList.length === 1) setSelectedId(finalList[0].id);
+        await loadSets(slug, family, ori, sheet);
       } catch (e) {
-        if (!cancelled) {
-          setError(e instanceof Error ? e.message : "Could not load spreads");
-          setTemplates(
-            DEMO_GAMBITS.filter(
-              (t) =>
-                matchesStyleFamily(t, filters.style_family!) &&
-                matchesOrientation(t, filters.orientation!)
-            )
-          );
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
+        setError("This album could not be opened. Reload to try again.");
+        setLoading(false);
       }
     })();
-    return () => {
-      cancelled = true;
-    };
-  }, [albumId, filters, albumReady, isDemo]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [albumId]);
 
-  async function handleConfirm() {
-    if (!albumId || !selectedId) return;
-    if (isDemo || selectedId.startsWith("demo-")) {
-      router.push(`/background?albumId=${albumId}&demo=1`);
-      return;
+  useEffect(() => {
+    if (!albumId) return;
+    void listIdentities(Number(albumId)).then(setPeople).catch(() => setPeople([]));
+  }, [albumId]);
+
+  useEffect(() => {
+    void me().then((u) => setRole(u.role || "")).catch(() => setRole(""));
+  }, []);
+
+  const sizes = useMemo(
+    () => Array.from(new Set(catalog.map((t) => normSize(t.sheet_size)).filter(Boolean))),
+    [catalog]
+  );
+  const cards = catalog.filter((t) => !size || normSize(t.sheet_size) === size);
+  const selected = cards.find((t) => t.id === picked) || null;
+
+  async function chooseOrientation(next: "LANDSCAPE" | "PORTRAIT") {
+    setOrientation(next);
+    if (albumId) await updateAlbum(Number(albumId), { orientation: next });
+    let sheet = await load(next, look, size);
+    if (!sheet && eventSlug) {
+      const extra = await publishedSizes(eventSlug, look, next);
+      if (extra.length) {
+        sheet = extra[0];
+        setSize(sheet);
+        setError("");
+      }
     }
-    setSaving(true);
-    try {
-      await selectTemplate(Number(albumId), selectedId);
-      router.push(`/background?albumId=${albumId}`);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to continue");
-    } finally {
-      setSaving(false);
-    }
+    await loadSets(eventSlug, look, next, sheet);
   }
 
-  if (!albumId) return null;
-
-  const familyMeta = STYLE_FAMILIES.find((s) => s.value === styleFamily);
-
-  if (loadingAlbum) {
-    return (
-      <StudioShell>
-        <div className="px-4 pt-16 sm:px-8">
-          <div className="browse-shimmer h-10 w-64 rounded-sm" />
-        </div>
-      </StudioShell>
-    );
+  async function chooseSize(nextSize: string) {
+    setSize(nextSize);
+    await loadSets(eventSlug, look, orientation, nextSize);
   }
+
+  async function next() {
+    if (!albumId) throw new Error("Start an event first");
+    if (size) await updateAlbum(Number(albumId), { album_size: size, orientation });
+    if (sets.length && view === "sets") {
+      if (!setPick) throw new Error("Select a published template set");
+      await selectTemplate(Number(albumId), `set:${setPick}`);
+    } else {
+      if (!selected) throw new Error("Select a template from the catalog");
+      await selectTemplate(Number(albumId), selected.id);
+    }
+    router.push(hrefFor("faces", albumId));
+  }
+
+  const source = sets.length && view === "sets" ? "sets" : "library";
+  const pickedSet = sets.find((set) => set.id === setPick) || null;
 
   return (
-    <StudioShell
-      footer={
-        styleFamily ? (
-          <div className="browse-dock !pl-4 lg:!pl-8">
-            <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3">
-              <p className="text-sm text-white/45">
-                {familyMeta?.label} · {orientation === "PORTRAIT" ? "Portrait" : "Landscape"} →{" "}
-                {sheetSize.replace("x", "×")} · {resolutionDpi} dpi · {bitDepth}-bit
-              </p>
-              <button
-                type="button"
-                disabled={!selectedId || saving}
-                onClick={handleConfirm}
-                className="cursor-pointer rounded-sm bg-[var(--studio-foil)] px-6 py-3 text-xs font-semibold uppercase tracking-[0.1em] text-[#100e0c] disabled:opacity-40"
-              >
-                {saving ? "Opening…" : "Use this look"}
-              </button>
-            </div>
-          </div>
-        ) : null
-      }
+    <FlowShell
+      step="gambits"
+      albumId={albumId}
+      kicker="Step 04 · Gambits"
+      headline="Blank spreads, ready for *your* photographs."
+      lede="Each template is an empty layout: numbered windows on the cream page. Hover or tap a window to see the shot type, whether it is required, and who it is for. Your photographs go in later, after you upload them."
+      onNext={next}
+      nextDisabled={source === "sets" ? !setPick : !selected}
+      meta={source === "sets" ? (pickedSet ? pickedSet.name : "Choose a set") : selected ? templateName(selected, cards.indexOf(selected)) : `${cards.length} spreads`}
     >
-      <section className="browse-rise mx-auto max-w-7xl px-4 pt-8 sm:px-6 lg:px-8">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-white/45">
-          Album generation
-        </p>
-        <h1 className="font-display mt-3 text-4xl text-[var(--studio-foil)] sm:text-5xl">
-          Choose your album style
-        </h1>
-        <p className="mt-2 max-w-xl text-sm text-white/50 sm:text-base">
-          Three paths — Traditional, Candid, or both combined.
-        </p>
-        <div className="studio-flourish mt-5 max-w-sm" aria-hidden />
+      <div className="filters">
+        <div className="fstep rv">
+          <div className="fl"><b>1</b>Orientation</div>
+          <div className="seg">
+            <button type="button" className={orientation === "PORTRAIT" ? "on" : ""} onClick={() => void chooseOrientation("PORTRAIT")}>
+              <i className="ori" />Portrait
+            </button>
+            <button type="button" className={orientation === "LANDSCAPE" ? "on" : ""} onClick={() => void chooseOrientation("LANDSCAPE")}>
+              <i className="ori l" />Landscape
+            </button>
+          </div>
+        </div>
+        <div className="fstep rv">
+          <div className="fl"><b>2</b>Page size</div>
+          <div className="seg">
+            {(sizes.length ? sizes : size ? [size] : []).length === 0 ? <span className="lockv">None for this look</span> : (sizes.length ? sizes : [size]).map((s) => (
+              <button key={s} type="button" className={size === s ? "on" : ""} onClick={() => void chooseSize(s)}>{s.replace("x", "×")}</button>
+            ))}
+          </div>
+        </div>
+        <div className="fstep rv"><div className="fl"><b>3</b>Resolution</div><div className="lockv">300 dpi</div></div>
+        <div className="fstep rv"><div className="fl"><b>4</b>Colour depth</div><div className="lockv">16-bit RGB</div></div>
+      </div>
 
-        <div className="mt-8 grid gap-4 md:grid-cols-3 md:gap-5">
-          {STYLE_FAMILIES.map((s) => {
-            const selected = styleFamily === s.value;
+      <div className="gb-head">
+        <div className="gb-source" role="tablist" aria-label="Template source">
+          <button type="button" role="tab" aria-selected={source === "library"} className={source === "library" ? "on" : ""} onClick={() => setView("library")}>
+            Built-in catalog <em>{cards.length}</em>
+          </button>
+          <button type="button" role="tab" aria-selected={source === "sets"} className={source === "sets" ? "on" : ""} disabled={!sets.length} onClick={() => setView("sets")} title={sets.length ? "" : "No studio set is published for this event, look and size yet"}>
+            Studio sets <em>{sets.length}</em>
+          </button>
+        </div>
+        <span className="pill tone-busy">{look === "both" ? "Traditional + Candid" : look === "candid" ? "Candid" : "Traditional"}</span>
+        {source === "library" ? (
+          <label className="gb-demo">
+            <input type="checkbox" checked={samplePreview} onChange={(e) => setSamplePreview(e.target.checked)} />
+            <span>Preview with sample photos</span>
+            <small>Demo only — not part of the template</small>
+          </label>
+        ) : null}
+      </div>
+      <p className="gb-note" data-testid="fallback-note">
+        {source === "sets"
+          ? "Studio sets are the PSDs your studio published for this category. The newest is selected, and auto-fill uses it."
+          : `${cards.length} blank spreads for this event and look, in ${size ? size.replace("x", "×") : "this size"}. Hover or tap a window for its brief. Sample photographs are a demo only, off unless you turn them on.`}
+      </p>
+      {error ? <div className="note state-error" role="alert" style={{ marginBottom: 16 }}>{error}</div> : null}
+
+      {source === "sets" ? (
+        <section data-testid="set-picker" className="gb-grid">
+          {sets.map((set) => {
+            const newest = sets[0]?.id === set.id;
+            const accepted = set.files.filter((file) => file.status === "accepted");
+            const holes = accepted.reduce((sum, file) => sum + file.slot_count, 0);
+            const thumb = accepted.find((file) => file.thumbnail_url)?.thumbnail_url;
             return (
-              <button
-                key={s.value}
-                type="button"
-                onClick={() => setStyleFamily(s.value)}
-                className={`genre-world relative min-h-[220px] cursor-pointer overflow-hidden rounded-sm text-left md:min-h-[280px] ${
-                  selected ? "is-selected" : ""
-                }`}
-              >
-                <div
-                  className={`absolute inset-0 bg-gradient-to-br ${
-                    s.value === "traditional"
-                      ? "from-[#3a3018] via-[#1c1610] to-[#0a0806]"
-                      : s.value === "candid"
-                        ? "from-[#2a2224] via-[#181218] to-[#0a080a]"
-                        : "from-[#3a3018] via-[#241820] to-[#0a080a]"
-                  }`}
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-transparent" />
-                <div className="relative flex h-full flex-col justify-end p-5 sm:p-7">
-                  <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[var(--studio-foil)]">
-                    {s.label}
-                  </p>
-                  <p className="font-display mt-2 text-2xl text-[var(--studio-paper)] sm:text-3xl">{s.tagline}</p>
-                  <p className="mt-2 max-w-sm text-sm text-white/55">{s.description}</p>
-                  <span className="studio-outline-btn mt-5 inline-flex w-fit rounded-sm px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.12em]">
-                    Choose {s.label} →
-                  </span>
+              <button key={set.id} type="button" className={`gb-card ${setPick === set.id ? "sel" : ""}`} data-testid="published-set" onClick={() => setSetPick(set.id)}>
+                <div className="gb-pic">
+                  {thumb ? <AuthThumb url={thumb} alt="" className="gb-img" /> : <div className="gb-blank"><span>{accepted.length} spreads</span></div>}
+                  <i className="gb-fold" />
+                </div>
+                <div className="gb-body">
+                  <span className="rs-label">{newest ? "Newest · studio set" : "Studio set"} · v{set.version}</span>
+                  <b>{set.name}</b>
+                  <small>{lookTitle(set.look)} · {sizeLabel(set.size)} · {accepted.length} spreads · {holes} photo windows</small>
                 </div>
               </button>
             );
           })}
+        </section>
+      ) : loading ? (
+        <div className="gb-grid" aria-busy="true">
+          {Array.from({ length: 6 }, (_, i) => <div key={i} className="gb-card skel"><div className="gb-pic" /><div className="gb-body"><i /><i /></div></div>)}
         </div>
-      </section>
-
-      {styleFamily && (
-        <div ref={railsRef} className="browse-reveal mt-10 space-y-8 pb-28">
-          <div className="border-y border-[var(--studio-foil)]/15 bg-white/[0.02] px-4 py-4 sm:px-6 lg:px-8">
-            <p className="mb-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-white/35">
-              Orientation first · then page size · dpi · bit
-            </p>
-            <div className="flex flex-wrap gap-6 sm:gap-10">
-              <FilterChips
-                label="Orientation"
-                options={ORIENTATION_OPTIONS}
-                value={orientation}
-                onChange={(v) => handleOrientationChange(normalizeOrientation(String(v)))}
-              />
-              <FilterChips
-                label="Page size"
-                options={sizeOptions}
-                value={sheetSize}
-                onChange={(v) => setSheetSize(normalizeSize(String(v)))}
-              />
-              <FilterChips label="DPI" options={DPI_OPTIONS} value={resolutionDpi} onChange={(v) => setResolutionDpi(Number(v))} />
-              <FilterChips label="Bit" options={BIT_OPTIONS} value={bitDepth} onChange={(v) => setBitDepth(Number(v))} />
-            </div>
-          </div>
-
-          {error && (
-            <p className="mx-4 text-sm text-amber-200/90 sm:mx-8">{error} — showing sample spreads.</p>
-          )}
-
-          {loading ? (
-            <div className="px-4 sm:px-8">
-              <div className="browse-shimmer h-40 w-full max-w-xl rounded-sm" />
-            </div>
-          ) : (
-            <PosterRail
-              title={`${familyMeta?.label} Gambit sheets`}
-              subtitle={`${templates.length} print spreads · light table`}
-            >
-              {templates.map((t, i) => (
-                <PosterCard
-                  key={t.id}
-                  title={`${t.style_family === "traditional" || t.style_family === "candid" ? t.style_family[0]!.toUpperCase() + t.style_family.slice(1) : familyMeta?.label} ${String(i + 1).padStart(2, "0")}`}
-                  meta={`${t.min_sheets}–${t.max_sheets} sheets · ${sheetSize.replace("x", "×")} · ${normalizeOrientation(t.orientation) === "PORTRAIT" ? "Portrait" : "Landscape"}`}
-                  tone={
-                    styleFamily === "traditional" || templateFamilyKey(t) === "traditional"
-                      ? "gold"
-                      : styleFamily === "both"
-                        ? "ember"
-                        : "rose"
-                  }
-                  selected={selectedId === t.id}
-                  previewImageUrl={t.preview_image_url}
-                  previewFrames={t.preview_frames}
-                  previewSpriteUrl={t.preview_sprite_url}
-                  previewFrameCount={t.preview_frame_count}
-                  onClick={() => setSelectedId(t.id)}
-                />
-              ))}
-            </PosterRail>
-          )}
+      ) : cards.length === 0 ? (
+        <div className="state empty-state">
+          <b>No spreads for this combination</b>
+          <span>The catalog has nothing for this event, look, orientation and size. Try the other orientation or the Traditional + Candid look.</span>
+        </div>
+      ) : (
+        <div className="gb-grid">
+          {cards.map((t, index) => (
+            <button key={t.id} type="button" className={`gb-card ${picked === t.id ? "sel" : ""}`} onClick={() => setPicked(t.id)}>
+              <div className="gb-pic">
+                {samplePreview && t.preview_image_url ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img className="gb-img" src={t.preview_image_url} alt="Demo fill with sample photographs" loading={index < 3 ? "eager" : "lazy"} decoding="async" onLoad={(e) => { if (e.currentTarget.naturalWidth < 40) e.currentTarget.style.display = "none"; }} onError={(e) => { e.currentTarget.style.display = "none"; }} />
+                ) : (t.slots && t.slots.length) || (t.texts && t.texts.length) ? (
+                  <BlankSpread
+                    slots={t.slots?.length ? t.slots : fallbackSlots()}
+                    texts={t.texts}
+                    width={t.canvas_width}
+                    height={t.canvas_height}
+                    orientation={t.orientation || orientation}
+                    people={people}
+                    templateId={t.id}
+                    role={role}
+                    label={templateName(t, index)}
+                  />
+                ) : (
+                  <div className="gb-blank"><span>Blank layout</span></div>
+                )}
+                {samplePreview ? <span className="gb-demo-tag">Demo fill</span> : null}
+                {picked === t.id ? <span className="look2-sel">Selected</span> : null}
+              </div>
+              <div className="gb-body">
+                <span className="rs-label">{templateLook(t)}</span>
+                <b>{templateName(t, index)}</b>
+                <small>{(t.sheet_size || size).replace("x", "×")} in · {String(t.orientation || orientation).toLowerCase()} · 300 dpi · 16-bit</small>
+              </div>
+            </button>
+          ))}
         </div>
       )}
-    </StudioShell>
+      {selected && source === "library" ? (
+        <div className="card pad gb-detail" style={{ marginTop: 18 }}>
+          <h2 className="h2" style={{ fontSize: 26 }}>{samplePreview ? "Demo fill — not the template" : "The blank template"}</h2>
+          <p className="gb-note" style={{ margin: "6px 0 14px" }}>
+            {samplePreview
+              ? "Sample photographs are only a preview of how a finished spread can look. They are not part of this template and will not be printed."
+              : "Empty windows on the cream page. Auto-fill places your uploaded photographs here later, in the review editor."}
+          </p>
+          <div className="gb-detail-art">
+            {samplePreview && selected.preview_image_url ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img className="gb-detail-img" src={selected.preview_image_url} alt="Demo fill with sample photographs" />
+            ) : (
+              <BlankSpread
+                slots={selected.slots?.length ? selected.slots : fallbackSlots()}
+                texts={selected.texts}
+                width={selected.canvas_width}
+                height={selected.canvas_height}
+                orientation={selected.orientation || orientation}
+                people={people}
+                templateId={selected.id}
+                role={role}
+                detail
+                label={templateName(selected, cards.indexOf(selected))}
+              />
+            )}
+          </div>
+          <p className="gb-note" style={{ marginTop: 14 }}>
+            Hover a window, or tap it, to see the shot type, whether it is required, who it is for, and any edit notes. The windows themselves cannot be moved or resized.
+          </p>
+        </div>
+      ) : null}
+    </FlowShell>
   );
 }
 
+function fallbackSlots(): import("@/lib/api").CatalogSlot[] {
+  return [
+    { slot_id: "window-1", x_pct: 4, y_pct: 8, width_pct: 42, height_pct: 80, z_index: 0, shot_type: "photo", requirement: "optional", label: "Photo window" },
+    { slot_id: "window-2", x_pct: 54, y_pct: 8, width_pct: 42, height_pct: 80, z_index: 1, shot_type: "photo", requirement: "optional", label: "Photo window" },
+  ];
+}
+
+function templateName(t: AvailableTemplate, index: number) {
+  const tag = (t.style_tags || [])[0] || "";
+  const name = tag.split("·").pop()?.trim();
+  if (name) return name.replace(/spread \d+$/i, `spread ${String(index + 1).padStart(2, "0")}`).replace(/\b\w/, (c) => c.toUpperCase());
+  if (t.style_type && !/^atu:|^[0-9a-f-]{20,}$/i.test(t.style_type)) return t.style_type;
+  return `Catalog spread ${String(index + 1).padStart(2, "0")}`;
+}
+
+function templateLook(t: AvailableTemplate) {
+  const tag = (t.style_tags || [])[0] || "";
+  const look = tag.includes("·") ? tag.split("·")[0].trim() : "";
+  return look || lookTitle(String(t.style_family || "traditional_candid"));
+}
+
 export default function TemplatesPage() {
-  return (
-    <Suspense fallback={null}>
-      <TemplatesPageContent />
-    </Suspense>
-  );
+  return <Suspense fallback={<div className="page" />}><GambitsInner /></Suspense>;
 }
