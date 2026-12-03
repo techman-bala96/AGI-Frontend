@@ -170,7 +170,7 @@ function SlotsInner() {
                     const level = levels[`${slot.id}:${p.id}`] || "off";
                     return (
                       <div key={p.id} className="pp" style={{ marginBottom: 8 }}>
-                        <span>{p.label}{p.role ? ` · ${p.role.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())}` : ""}</span>
+                        <span className="who">{p.label}{p.role ? `, ${p.role.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())}` : ""}</span>
                         <span className="tri">
                           <button type="button" className={level === "required" ? "r" : ""} onClick={() => setLevel(slot.id, p.id, level === "required" ? "off" : "required")}>Required</button>
                           <button type="button" className={level === "optional" ? "o" : ""} onClick={() => setLevel(slot.id, p.id, level === "optional" ? "off" : "optional")}>Optional</button>

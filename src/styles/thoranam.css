@@ -48,7 +48,7 @@ img{display:block;max-width:100%}
 .dot{width:7px;height:7px;border-radius:50%;background:var(--leaf);box-shadow:0 0 0 3px rgba(93,187,142,.15)}
 
 .main{min-width:0;display:flex;flex-direction:column;height:100dvh;overflow:hidden}
-.topbar{position:sticky;top:0;z-index:20;height:var(--top);display:flex;align-items:center;gap:14px;padding:0 28px;background:rgba(20,17,15,.78);backdrop-filter:blur(14px) saturate(1.2);-webkit-backdrop-filter:blur(14px)}
+.topbar{position:relative;z-index:20;height:var(--top);flex:none;display:flex;align-items:center;gap:14px;padding:0 28px;background:rgba(20,17,15,.92)}
 .topbar .lockup{display:none}
 .crumb{display:flex;flex-direction:column;line-height:1.15;min-width:0}
 .crumb small{font-family:var(--mono);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
@@ -517,5 +517,23 @@ nextjs-portal,[data-nextjs-dev-tools-button],#next-logo{display:none!important}
   .stepbar .btn{overflow:visible;white-space:normal;height:auto;min-height:48px}
   .filters{display:flex;overflow-x:auto;grid-template-columns:none}
   .filters .fstep{flex:0 0 auto}
-  .canvas,.tspread{min-height:280px}
+  .canvas,.tspread{min-height:0}
+  .who{font-family:var(--sans);letter-spacing:0;white-space:nowrap}
+  .brief{display:flex;flex-direction:column;gap:8px}
+  .brief .fld{flex:0 0 auto;flex-direction:column;align-items:stretch;width:100%;color:var(--paper);height:auto;min-height:44px;padding:8px 12px}
+  .brief .fld input{flex:none;min-width:0;width:100%;color:var(--paper);background:transparent;font:inherit}
+  .page:has(.editor) .lede{display:none}
+  .page:has(.editor) h1.h{font-size:22px;margin:2px 0 4px}
+  .page:has(.editor) .ph{margin-bottom:8px}
+  .editor{display:flex;flex-direction:column;min-height:0;max-height:calc(100dvh - 150px)}
+  .editor .canvas{order:-1;flex:1 1 auto;min-height:220px;max-height:48dvh}
+  .editor .canvas canvas{max-height:44dvh;width:100%;height:auto}
+  .editor .tspread{width:100%;max-height:44dvh}
+  .hole .hb{display:none}
+}
+.who{letter-spacing:0}
+@media (min-width:641px){
+  .brief{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .brief .fld{color:var(--paper)}
+  .brief .fld input{color:inherit;background:transparent}
 }

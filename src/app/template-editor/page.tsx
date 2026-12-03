@@ -130,7 +130,9 @@ function TemplateInner() {
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={slot.preview_url} alt="" style={{ position: "absolute", ...frameStyle(slot.crop_data, slot.id === slotId ? crop : null) }} />
                   ) : null}
-                  <span className="hb">{slotDisplayLabel(slot.slot_id_in_layout, String(slot.instructions?.text || ""))}</span>
+                  {slot.preview_url ? null : (
+                    <span className="hb">{slotDisplayLabel(slot.slot_id_in_layout, String(slot.instructions?.text || ""))}</span>
+                  )}
                 </button>
               ))}
             </div>

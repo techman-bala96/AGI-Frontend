@@ -27,9 +27,11 @@ function EditorInner() {
   useEffect(() => {
     if (!albumId) return;
     listAlbumImages(Number(albumId)).then((list) => {
-      const kept = list.filter((img) => img.cull_status !== "rejected" && img.cull_status !== "culled");
-      setImages(kept.length ? kept : list);
-      const first = (kept.length ? kept : list)[0];
+      const rejected = (img: { cull_status?: string | null; filename?: string }) =>
+        img.cull_status === "rejected" || img.cull_status === "culled" || /blurry/i.test(img.filename || "");
+      const kept = list.filter((img) => !rejected(img));
+      setImages(kept);
+      const first = kept[0];
       if (first) setImageId(first.id);
       setStrokes([]);
     }).catch((e) => setError(e instanceof Error ? e.message : "No photos"));

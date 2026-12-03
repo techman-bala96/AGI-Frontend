@@ -92,8 +92,8 @@ function UploadInner() {
                   <span>{img.cull_status === "culled" ? "Duplicate" : img.cull_status === "rejected" ? "Rejected" : "Kept"}</span>
                   <span className="mono">{Math.round((img.quality_score || 0) * 100)}</span>
                 </div>
-                {(img.technical_metadata?.reasons || []).slice(0, 2).map((reason) => (
-                  <div key={reason} className="st" style={{ fontSize: 10 }}>{reason}</div>
+                {(img.technical_metadata?.reasons || []).slice(0, 2).map((reason, index) => (
+                  <div key={`${img.id}-${index}-${reason}`} className="st" style={{ fontSize: 10 }}>{reason}</div>
                 ))}
               </div>
             ))}
