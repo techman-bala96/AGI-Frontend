@@ -437,3 +437,26 @@
 .song{text-align:left}
 .song > div:first-child{flex:1;min-width:0;text-align:left}
 .song .wave{flex:0 0 88px;width:88px;margin:0}
+
+/* ---------- admin slot rules ---------- */
+.rules{align-items:start;grid-template-columns:minmax(0,1.2fr) minmax(320px,460px)}
+.rules > div:first-child{position:sticky;top:12px;padding:20px;border:1px solid var(--hair2);border-radius:16px;background:radial-gradient(ellipse at 50% 40%,#1A1715,#0E0C0B)}
+.rule-sheet{box-shadow:0 18px 40px -20px rgba(0,0,0,.9);border-radius:3px}
+.rule-hit{background:rgba(20,17,15,.28)!important;border:1.5px solid rgba(246,185,59,.85)!important;border-radius:2px;transition:background .15s var(--ease)}
+.rule-hit:hover{background:rgba(246,185,59,.2)!important}
+.rule-hit.on{background:rgba(246,185,59,.3)!important}
+.rule-picks{max-height:none!important;overflow:visible!important;gap:6px}
+.rule-picks button{max-width:100%;white-space:normal;line-height:1.25;padding:6px 11px;font-size:12.5px;text-align:left;transition:background .15s var(--ease),color .15s var(--ease)}
+.rule-form{gap:18px}
+.rule-lab{flex-wrap:wrap}
+@media (max-width:900px){.rules{grid-template-columns:minmax(0,1fr)}.rules > div:first-child{position:static;padding:10px}}
+
+/* ---------- admin file report ---------- */
+.report{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:14px}
+.report .row{grid-template-columns:minmax(0,1fr);gap:14px;padding:14px;border-radius:16px}
+.report .row .thumb{width:100%;aspect-ratio:28/15;border-radius:6px;box-shadow:0 12px 26px -16px rgba(0,0,0,.9)}
+.report .thumb.empty{display:grid;place-items:center;min-height:120px;text-align:center;padding:12px;background:repeating-linear-gradient(135deg,#221E1A 0 10px,#1D1916 10px 20px);color:var(--muted);letter-spacing:.12em;text-transform:uppercase;font-size:10.5px}
+.report .row .chips{display:flex;flex-wrap:wrap;gap:6px}
+.report .row h3{word-break:break-word;font-family:var(--sans)}
+.report .problems{margin:0;padding-left:18px;color:#FFC2B6;font-size:13px;line-height:1.5}
+@media (max-width:560px){.report{grid-template-columns:minmax(0,1fr)}}

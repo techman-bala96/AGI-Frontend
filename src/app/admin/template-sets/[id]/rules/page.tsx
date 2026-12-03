@@ -1,5 +1,6 @@
 "use client";
 
+import { slotTitle } from "@/lib/review/slotInfo";
 import { useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import { AdminShell } from "@/components/thoranam/AdminShell";
@@ -202,7 +203,7 @@ export default function SlotRulesPage() {
           </div>
         </div>
       ) : null}
-      {!doc ? <p className="muted">Loading the slots…</p> : (
+      {!doc ? <div className="state loading-state" aria-busy="true"><span>Reading the slots</span></div> : (
         <>
           <div className="file-tabs" role="tablist">
             {doc.files.map((item, index) => (
@@ -234,7 +235,7 @@ export default function SlotRulesPage() {
                         type="button"
                         className={`rule-hit ${item.slot_name === slotName ? "on" : ""} ${brief ? "brief" : ""}`}
                         style={{ left: `${box.x_pct}%`, top: `${box.y_pct}%`, width: `${box.w_pct}%`, height: `${box.h_pct}%` }}
-                        aria-label={item.slot_name}
+                        aria-label={slotTitle(item.slot_name)}
                         data-testid="slot-hit"
                         onClick={() => openSlot(item, file.file_id)}
                       />
@@ -249,7 +250,7 @@ export default function SlotRulesPage() {
                   data-testid="slot-form"
                   onSubmit={(e) => { e.preventDefault(); void save(); }}
                 >
-                  <h2 className="h2" style={{ fontSize: 28 }}>{slot.slot_name.replace(/-/g, " ")}</h2>
+                  <h2 className="h2" style={{ fontSize: 28 }}>{slotTitle(slot.slot_name)}</h2>
                   {needsBriefing(slot) ? <p className="note" data-testid="needs-briefing">This window is only a shape. It needs a briefing before a photo can be chosen.</p> : null}
                   <Field label="Required people" source={sources.roles}>
                     <div className="rule-picks">

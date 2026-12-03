@@ -26,7 +26,7 @@ export function AuthThumb({ url, alt, className = "thumb" }: { url: string | nul
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
   }, [url]);
-  if (!src) return <div className={`${className} empty`} aria-hidden>{url ? "…" : "No preview"}</div>;
+  if (!src) return <div className={`${className} empty`} aria-hidden>{url ? "Loading" : "Preview not available"}</div>;
   // eslint-disable-next-line @next/next/no-img-element
   return <img className={className} src={src} alt={alt} />;
 }
