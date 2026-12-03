@@ -146,7 +146,10 @@ function EventsInner() {
               className={`card ev tilt ${picked === e.id ? "sel" : ""}`}
               onClick={() => setPicked(e.id)}
             >
-              <div className="art" style={{ ["--bg" as string]: "radial-gradient(circle at 80% 10%, rgba(246,185,59,.28), transparent 55%), #2a211c" }} />
+              <div className="ph-img ev-cover">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={`/covers/${e.slug}.jpg`} alt="" loading="lazy" decoding="async" />
+              </div>
               {picked === e.id ? <div className="check">✓</div> : null}
               <div className="sheen" />
               <div className="body">
@@ -163,7 +166,7 @@ function EventsInner() {
 
 export default function EventsPage() {
   return (
-    <Suspense fallback={<div className="page">Loading…</div>}>
+    <Suspense fallback={<div className="page" />}>
       <EventsInner />
     </Suspense>
   );
