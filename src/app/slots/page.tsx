@@ -14,7 +14,7 @@ import {
 import { hrefFor } from "@/lib/flow";
 import { slotDisplayLabel } from "@/lib/slotRequirements";
 
-type Person = { id: number; label: string };
+type Person = { id: number; label: string; role?: string };
 type Level = "required" | "optional" | "off";
 
 function briefOf(slot: AlbumSheet["slots"][number]) {
@@ -50,7 +50,7 @@ function SlotsInner() {
           listIdentities(Number(albumId)),
         ]);
         setSheets(s);
-        setPeople(ids.map((p) => ({ id: p.id, label: p.label })));
+        setPeople(ids.map((p) => ({ id: p.id, label: p.label, role: (p as { role_key?: string }).role_key || "" })));
         const first = s[0]?.slots[0]?.id ?? null;
         setActive(first);
         const next: Record<string, Level> = {};
@@ -170,7 +170,7 @@ function SlotsInner() {
                     const level = levels[`${slot.id}:${p.id}`] || "off";
                     return (
                       <div key={p.id} className="pp" style={{ marginBottom: 8 }}>
-                        <span>{p.label}</span>
+                        <span>{p.label}{p.role ? ` · ${p.role.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())}` : ""}</span>
                         <span className="tri">
                           <button type="button" className={level === "required" ? "r" : ""} onClick={() => setLevel(slot.id, p.id, level === "required" ? "off" : "required")}>Required</button>
                           <button type="button" className={level === "optional" ? "o" : ""} onClick={() => setLevel(slot.id, p.id, level === "optional" ? "off" : "optional")}>Optional</button>

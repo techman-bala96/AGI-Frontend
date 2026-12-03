@@ -27,8 +27,10 @@ function EditorInner() {
   useEffect(() => {
     if (!albumId) return;
     listAlbumImages(Number(albumId)).then((list) => {
-      setImages(list);
-      if (list[0]) setImageId(list[0].id);
+      const kept = list.filter((img) => img.cull_status !== "rejected" && img.cull_status !== "culled");
+      setImages(kept.length ? kept : list);
+      const first = (kept.length ? kept : list)[0];
+      if (first) setImageId(first.id);
       setStrokes([]);
     }).catch((e) => setError(e instanceof Error ? e.message : "No photos"));
   }, [albumId]);

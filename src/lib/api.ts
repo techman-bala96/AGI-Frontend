@@ -251,7 +251,7 @@ export async function createIdentity(albumId: number, label: string, roleKey?: s
 }
 
 export async function listIdentities(albumId: number): Promise<
-  Array<{ id: number; album_id: number; label: string; has_centroid: boolean; sample_image_ids?: unknown[] }>
+  Array<{ id: number; album_id: number; label: string; role_key?: string | null; has_centroid: boolean; sample_image_ids?: unknown[] }>
 > {
   const r = await fetch(`${API_BASE}/albums/${albumId}/identities`, { headers: authHeaders() });
   if (!r.ok) throw new Error(await r.text());

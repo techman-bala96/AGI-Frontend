@@ -160,11 +160,11 @@ function VideoInner() {
       <div className="card pad" style={{ marginBottom: 16 }}>
         <h2 className="h2" style={{ fontSize: 26 }}>Opening title</h2>
         <div className="two" style={{ marginTop: 12 }}>
-          <label className="fld">Event name <input aria-label="Event name" value={brief.event_name || ""} onChange={(e) => setBrief({ event_name: e.target.value })} /></label>
-          <label className="fld">Main persons <input aria-label="Main persons" placeholder={prompt} value={brief.main_persons || ""} onChange={(e) => setBrief({ main_persons: e.target.value })} /></label>
-          <label className="fld">Parents <input aria-label="Parents" placeholder="Optional" value={brief.parents || ""} onChange={(e) => setBrief({ parents: e.target.value })} /></label>
-          <label className="fld">Venue <input aria-label="Venue" value={brief.venue || ""} onChange={(e) => setBrief({ venue: e.target.value })} /></label>
-          <label className="fld">Date <input aria-label="Date" value={brief.date || ""} onChange={(e) => setBrief({ date: e.target.value })} /></label>
+          <label className="fld" style={{ flex: "1 1 220px" }}>Event name <input aria-label="Event name" value={brief.event_name || ""} onChange={(e) => setBrief({ event_name: e.target.value })} style={{ flex: 1, minWidth: 0, width: "100%", background: "transparent", border: 0, color: "inherit" }} /></label>
+          <label className="fld" style={{ flex: "1 1 220px" }}>Main persons <input aria-label="Main persons" placeholder={prompt} value={brief.main_persons || ""} onChange={(e) => setBrief({ main_persons: e.target.value })} style={{ flex: 1, minWidth: 0, width: "100%", background: "transparent", border: 0, color: "inherit" }} /></label>
+          <label className="fld" style={{ flex: "1 1 220px" }}>Parents <input aria-label="Parents" placeholder="Optional" value={brief.parents || ""} onChange={(e) => setBrief({ parents: e.target.value })} style={{ flex: 1, minWidth: 0, width: "100%", background: "transparent", border: 0, color: "inherit" }} /></label>
+          <label className="fld" style={{ flex: "1 1 220px" }}>Venue <input aria-label="Venue" value={brief.venue || ""} onChange={(e) => setBrief({ venue: e.target.value })} style={{ flex: 1, minWidth: 0, width: "100%", background: "transparent", border: 0, color: "inherit" }} /></label>
+          <label className="fld" style={{ flex: "1 1 220px" }}>Date <input aria-label="Date" value={brief.date || ""} onChange={(e) => setBrief({ date: e.target.value })} style={{ flex: 1, minWidth: 0, width: "100%", background: "transparent", border: 0, color: "inherit" }} /></label>
           <label className="btn"><span>{brief.photo_key ? "Photo of the main persons added" : "Photo of the main persons"}</span>
             <input hidden type="file" accept="image/*" aria-label="Photo of the main persons" onChange={(e) => void addFiles(e.target.files, "title")} />
           </label>

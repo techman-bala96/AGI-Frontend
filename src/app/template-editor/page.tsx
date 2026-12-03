@@ -7,6 +7,12 @@ import { listAlbumImages, listAlbumSheets, updateSlotAssignment, type AlbumSheet
 import { hrefFor } from "@/lib/flow";
 import { slotDisplayLabel } from "@/lib/slotRequirements";
 
+function maskClip(mask?: { points?: number[][] } | null) {
+  const points = mask?.points || [];
+  if (points.length < 3) return undefined;
+  return `polygon(${points.map(([x, y]) => `${x * 100}% ${y * 100}%`).join(",")})`;
+}
+
 function frameStyle(
   saved?: { x?: number; y?: number; width?: number; height?: number } | null,
   nudge?: { x: number; y: number; scale: number } | null
@@ -110,12 +116,19 @@ function TemplateInner() {
                   key={slot.id}
                   type="button"
                   className={`hole ${slot.id === slotId ? "act" : ""}`}
-                  style={{ left: `${slot.x_pct || 0}%`, top: `${slot.y_pct || 0}%`, width: `${slot.width_pct || 8}%`, height: `${slot.height_pct || 8}%`, background: "#ddd" }}
+                  style={{
+                    left: `${slot.x_pct || 0}%`,
+                    top: `${slot.y_pct || 0}%`,
+                    width: `${slot.width_pct || 8}%`,
+                    height: `${slot.height_pct || 8}%`,
+                    background: "#ddd",
+                    clipPath: maskClip((slot.instructions?.mask || null) as { points?: number[][] } | null),
+                  }}
                   onClick={() => { setSlotId(slot.id); if (photoId) void place(slot.id); }}
                 >
                   {slot.preview_url ? (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={slot.preview_url} alt="" style={frameStyle(slot.crop_data, slot.id === slotId ? crop : null)} />
+                    <img src={slot.preview_url} alt="" style={{ position: "absolute", ...frameStyle(slot.crop_data, slot.id === slotId ? crop : null) }} />
                   ) : null}
                   <span className="hb">{slotDisplayLabel(slot.slot_id_in_layout, String(slot.instructions?.text || ""))}</span>
                 </button>

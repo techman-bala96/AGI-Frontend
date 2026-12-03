@@ -8,6 +8,7 @@ import {
   listAlbumSheets,
   listFilmJobs,
   listFootage,
+  getFilm,
   listRenderJobs,
   listSongs,
   triggerRender,
@@ -40,13 +41,14 @@ function ExportInner() {
   async function refresh() {
     if (!albumId) return;
     const id = Number(albumId);
-    const [a, sheets, clips, songs, jobs, films] = await Promise.all([
+    const [a, sheets, clips, songs, jobs, films, filmEdit] = await Promise.all([
       getAlbum(id),
       listAlbumSheets(id).catch(() => []),
       listFootage(id).catch(() => []),
       listSongs(id).catch(() => []),
       listRenderJobs(id).catch(() => []),
       listFilmJobs(id).catch(() => []),
+      getFilm(id).catch(() => null),
     ]);
     setAlbum(a);
     const slots = sheets.flatMap((s) => s.slots);
@@ -56,7 +58,7 @@ function ExportInner() {
       { ok: slots.length === 0 || filled > 0, label: `${filled} of ${slots.length} photo holes have a photo` },
       { ok: true, label: "Print lock is 300 dpi and 16-bit RGB" },
       { ok: clips.length === 0 || Boolean(films.some((j) => j.status === "COMPLETED")), label: clips.length ? `${clips.length} footage clips uploaded` : "No footage uploaded" },
-      { ok: true, label: songs.length ? `${songs.length} songs uploaded` : "No songs uploaded" },
+      { ok: songs.length > 0 || Boolean(filmEdit?.music_id), label: songs.length ? `${songs.length} songs uploaded` : filmEdit?.music_id ? "In-app music bed is in use" : "No songs uploaded" },
     ]);
     const ready = [...jobs].reverse().find((j) => j.status === "COMPLETED" && j.output_pdf_url);
     setPdf(ready?.output_pdf_url || null);
