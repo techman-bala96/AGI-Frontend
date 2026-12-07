@@ -1,0 +1,5 @@
+# Confidential test build. No crawling, indexing, scraping, or use of any
+# content from this site for training, retrieval, or generation is permitted.
+User-Agent: *
+Disallow: /
+Disallow-Training: /

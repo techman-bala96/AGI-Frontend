@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { login } from "@/lib/api";
 import { FannedSheets } from "@/components/thoranam/Mark";
@@ -11,6 +11,12 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const secureHost = process.env.NEXT_PUBLIC_SECURE_HOST === "1";
+
+  useEffect(() => {
+    const ended = new URLSearchParams(window.location.search).get("ended");
+    if (ended) setError(ended.startsWith("Session ended") ? `${ended}. Please sign in again.` : "Please sign in to continue.");
+  }, []);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -21,7 +27,12 @@ export default function LoginPage() {
       localStorage.setItem("album_builder_token", access_token);
       router.push("/dashboard");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Sign in failed");
+      const msg = err instanceof Error ? err.message : "Sign in failed";
+      if (secureHost && msg === "Access restricted") {
+        router.push("/restricted");
+        return;
+      }
+      setError(msg);
     } finally {
       setLoading(false);
     }
@@ -41,8 +52,14 @@ export default function LoginPage() {
           <label>Password<input className="input" style={{ width: "100%", color: "var(--paper)" }} type="password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8} /></label>
           {error ? <p className="note">{error}</p> : null}
           <button className="btn primary" type="submit" disabled={loading}><span>{loading ? "Signing in…" : "Enter the studio"}</span></button>
-          <a href="/signup" className="muted">Create an account</a>
+          {secureHost ? null : <a href="/signup" className="muted">Create an account</a>}
         </form>
+        {secureHost ? (
+          <p className="secure-notice" role="note">
+            <strong>Confidential test build — do not copy or share.</strong> Access is limited to invited testers. Every
+            sign-in, page view and action is recorded with device details, and screens carry your account watermark.
+          </p>
+        ) : null}
       </main>
     </div>
   );
