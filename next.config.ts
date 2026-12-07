@@ -21,6 +21,8 @@ const CSP = [
 
 const nextConfig: NextConfig = {
   devIndicators: false,
+  // Self-contained server bundle for hosts without node_modules (NEXT_OUTPUT=standalone).
+  ...(process.env.NEXT_OUTPUT === "standalone" ? { output: "standalone" as const } : {}),
   poweredByHeader: false,
   productionBrowserSourceMaps: false,
   generateEtags: false,
