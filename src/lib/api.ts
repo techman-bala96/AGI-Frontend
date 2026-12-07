@@ -1,3 +1,5 @@
+import { deviceFingerprint, deviceInfo } from "./device";
+
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8001/api/v1";
 
 /** Turn an API path such as /api/v1/images/local/2 into a URL the browser can load. */
@@ -15,7 +17,8 @@ function getToken(): string | null {
 
 function authHeaders(): Record<string, string> {
   const t = getToken();
-  return t ? { Authorization: `Bearer ${t}` } : {};
+  const fp = typeof window === "undefined" ? "" : deviceFingerprint();
+  return { ...(t ? { Authorization: `Bearer ${t}` } : {}), ...(fp ? { "X-Client-Fp": fp } : {}) };
 }
 
 // ----- Auth (Page 1) -----
@@ -23,16 +26,19 @@ export async function login(email: string, password: string): Promise<{ access_t
   const r = await fetch(`${API_BASE}/auth/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify({ email, password, fingerprint: deviceFingerprint(), ...deviceInfo() }),
+    credentials: "same-origin",
   });
   if (!r.ok) {
     const text = await r.text();
+    let detail = text;
     try {
       const j = JSON.parse(text);
-      throw new Error(j.detail || text);
+      if (j && typeof j.detail === "string") detail = j.detail;
     } catch {
-      throw new Error(text || "Login failed");
+      /* plain text */
     }
+    throw new Error(detail || "Login failed");
   }
   return r.json();
 }
@@ -59,6 +65,70 @@ export async function register(data: {
   }
   return r.json();
 }
+
+export async function logout(): Promise<void> {
+  try {
+    await fetch(`${API_BASE}/auth/logout`, { method: "POST", headers: authHeaders(), credentials: "same-origin" });
+  } finally {
+    if (typeof window !== "undefined") localStorage.removeItem("album_builder_token");
+  }
+}
+
+export async function getAccess(): Promise<{ email: string; activity_admin: boolean; restricted_host: boolean }> {
+  const r = await fetch(`${API_BASE}/auth/access`, { headers: authHeaders() });
+  if (!r.ok) throw new Error("Not authenticated");
+  return r.json();
+}
+
+export type ClientEventInput = { event: string; path?: string; duration_ms?: number; referrer?: string | null; detail?: Record<string, unknown> };
+
+export function sendClientEvents(events: ClientEventInput[]): void {
+  if (!events.length || !getToken()) return;
+  void fetch(`${API_BASE}/activity/events`, {
+    method: "POST",
+    keepalive: true,
+    headers: { "Content-Type": "application/json", ...authHeaders() },
+    body: JSON.stringify({ events, ...deviceInfo() }),
+  }).catch(() => undefined);
+}
+
+export type ActivityRow = Record<string, unknown>;
+
+export type ActivityFilters = { email?: string; category?: string; event?: string; session_id?: string; date_from?: string; date_to?: string; anonymous?: boolean; limit?: number; offset?: number };
+
+function activityQuery(f: ActivityFilters): string {
+  const q = new URLSearchParams();
+  Object.entries(f).forEach(([k, v]) => {
+    if (v !== undefined && v !== "" && v !== false) q.set(k, String(v));
+  });
+  const s = q.toString();
+  return s ? `?${s}` : "";
+}
+
+async function activityGet<T>(path: string): Promise<T> {
+  const r = await fetch(`${API_BASE}/admin/activity/${path}`, { headers: authHeaders() });
+  if (!r.ok) throw new Error((await r.text()) || "Request failed");
+  return r.json();
+}
+
+export const activityApi = {
+  events: (f: ActivityFilters) => activityGet<{ total: number; items: Array<ActivityRow> }>(`events${activityQuery(f)}`),
+  sessions: (f: ActivityFilters) => activityGet<{ items: Array<ActivityRow> }>(`sessions${activityQuery(f)}`),
+  alerts: () => activityGet<{ items: Array<ActivityRow>; delivery: string }>("alerts"),
+  summary: () => activityGet<{ last_24h: Record<string, number>; emails: string[] }>("summary"),
+  async downloadCsv(f: ActivityFilters): Promise<void> {
+    const r = await fetch(`${API_BASE}/admin/activity/export.csv${activityQuery(f)}`, { headers: authHeaders() });
+    if (!r.ok) throw new Error("Export failed");
+    const blob = await r.blob();
+    const cd = r.headers.get("Content-Disposition") || "";
+    const name = /filename="([^"]+)"/.exec(cd)?.[1] || "activity.csv";
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  },
+};
 
 export async function me(): Promise<{ id: number; email: string; full_name?: string; role?: string }> {
   const r = await fetch(`${API_BASE}/auth/me`, { headers: authHeaders() });

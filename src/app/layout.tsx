@@ -3,6 +3,7 @@ import { Bricolage_Grotesque, Geist_Mono, Instrument_Serif } from "next/font/goo
 import "./globals.css";
 import "@/styles/thoranam.css";
 import "@/styles/studio.css";
+import SecureShell from "@/components/secure/SecureShell";
 
 const serif = Instrument_Serif({
   variable: "--font-serif",
@@ -26,6 +27,8 @@ export const metadata: Metadata = {
   description: "One studio for every Indian event — print albums and real-footage films.",
   manifest: "/manifest.json",
   icons: { icon: "/brand/mark.svg" },
+  robots: { index: false, follow: false, nocache: true, googleBot: { index: false, follow: false, noimageindex: true } },
+  referrer: "same-origin",
 };
 
 export const viewport: Viewport = {
@@ -40,6 +43,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <body>
         <div className="grain" aria-hidden="true" />
         {children}
+        <SecureShell />
       </body>
     </html>
   );
