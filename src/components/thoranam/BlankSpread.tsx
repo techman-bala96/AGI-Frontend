@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useId, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import type { CatalogSlot, LayoutText } from "@/lib/api";
 import { roleName } from "@/lib/review/slotInfo";
 import { canEditSlotBrief, loadCatalogBriefs, saveCatalogBrief, shotLabel, SHOT_CHOICES, type SlotBriefEdit } from "@/lib/slotBrief";
+import { maskClip, slotFacts, useDesignImage } from "@/lib/designArt";
+import { SlotHighlight } from "./SlotHighlight";
 
 export type RegistryPerson = { label: string; role_key?: string | null };
 
@@ -43,11 +45,20 @@ type Props = {
   label?: string;
   templateId?: string | null;
   role?: string | null;
+  /** The template's own artwork. When it loads, the page looks exactly like the PSD. */
+  designUrl?: string | null;
+  /** The artwork is the PSD filled with sample photos; slot details then show the sample crop. */
+  sample?: boolean;
 };
 
 type Tip = { n: number; slotId: string; brief: SlotBriefEdit; x: number; y: number; pinned: boolean };
 
-/** Cream album page. Windows show only their number until hover or click. */
+
+/**
+ * Album page. With the template's artwork it shows exactly the PSD (or the PSD filled with sample
+ * photos) and nothing else: a photo area outlines itself only on hover or focus, and click or tap
+ * opens its details. Without artwork it falls back to a cream page with striped windows.
+ */
 export function BlankSpread({
   slots = [],
   texts = [],
@@ -60,7 +71,10 @@ export function BlankSpread({
   label,
   templateId,
   role,
+  designUrl,
+  sample = false,
 }: Props) {
+  const design = useDesignImage(designUrl);
   const list = slots || [];
   const notes = texts || [];
   const landscape = String(orientation || "landscape").toLowerCase() !== "portrait";
@@ -71,14 +85,6 @@ export function BlankSpread({
   const [overrides, setOverrides] = useState<Record<string, SlotBriefEdit>>({});
   const [tip, setTip] = useState<Tip | null>(null);
   const uid = useId();
-  const closeTimer = useRef<number | null>(null);
-  function keepTip() {
-    if (closeTimer.current) window.clearTimeout(closeTimer.current);
-  }
-  function hideTipSoon() {
-    keepTip();
-    closeTimer.current = window.setTimeout(() => setTip((cur) => (cur && !cur.pinned ? null : cur)), 180);
-  }
 
   useEffect(() => {
     if (templateId) setOverrides(loadCatalogBriefs(templateId));
@@ -87,14 +93,14 @@ export function BlankSpread({
   useEffect(() => {
     if (!tip) return;
     function onKey(e: KeyboardEvent) { if (e.key === "Escape") setTip(null); }
-    function onDown(e: MouseEvent) {
+    function onDown(e: PointerEvent) {
       const t = e.target as HTMLElement | null;
       if (t?.closest?.(`[data-slot-tip="${uid}"]`) || t?.closest?.(`[data-slot-win="${uid}"]`)) return;
       setTip(null);
     }
     window.addEventListener("keydown", onKey);
-    window.addEventListener("mousedown", onDown);
-    return () => { window.removeEventListener("keydown", onKey); window.removeEventListener("mousedown", onDown); };
+    window.addEventListener("pointerdown", onDown);
+    return () => { window.removeEventListener("keydown", onKey); window.removeEventListener("pointerdown", onDown); };
   }, [tip, uid]);
 
   const root: CSSProperties = { position: "relative", width: "100%", height: detail ? "auto" : "100%", aspectRatio: ratio, overflow: "hidden", background: "#C9BEAE", display: "block" };
@@ -108,9 +114,9 @@ export function BlankSpread({
     const r = el.getBoundingClientRect();
     const brief = fromSlot(slot, overrides[slot.slot_id]);
     const tw = 300;
-    const th = canEdit ? 360 : 220;
-    let x = r.left + 16;
-    let y = r.top + 36;
+    const th = canEdit ? 440 : 300;
+    let x = r.left + Math.min(24, r.width / 4);
+    let y = r.top + Math.min(24, r.height / 4);
     if (x + tw > window.innerWidth - 8) x = window.innerWidth - tw - 8;
     if (y + th > window.innerHeight - 8) y = Math.max(56, window.innerHeight - th - 8);
     if (x < 8) x = 8;
@@ -127,10 +133,14 @@ export function BlankSpread({
 
   return (
     <div className={`blank-spread ${detail ? "detail" : "compact"} ${landscape ? "land" : "port"} ${className}`.trim()} style={root} role="img" aria-label={label || "Blank album spread"}>
-      <div className="bs-paper" style={paper}>
-        <i className="bs-margin" style={margin} aria-hidden="true" />
-        <i className={`bs-gutter ${landscape ? "v" : "h"}`} style={gutter} aria-hidden="true" />
-        {notes.map((t, i) =>
+      <div className={`bs-paper ${design ? "design" : ""}`.trim()} style={design ? { ...paper, background: "#fff" } : paper}>
+        {design ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img className="bs-design" data-testid="template-design" src={design} alt="" draggable={false} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "fill", pointerEvents: "none", userSelect: "none" }} />
+        ) : null}
+        {design ? null : <i className="bs-margin" style={margin} aria-hidden="true" />}
+        {design ? null : <i className={`bs-gutter ${landscape ? "v" : "h"}`} style={gutter} aria-hidden="true" />}
+        {(design ? [] : notes).map((t, i) =>
           t.kind === "folio" ? (
             <span key={`f-${i}`} className="bs-folio" style={{ position: "absolute", left: `${t.x_pct}%`, top: `${t.y_pct}%`, width: `${t.w_pct}%`, height: `${t.h_pct}%`, display: "flex", alignItems: "flex-end", justifyContent: t.align === "right" ? "flex-end" : "flex-start", fontFamily: "ui-monospace, monospace", fontSize: compact ? 8 : 11, letterSpacing: "0.14em", color: "#8A7A68" }}>{t.text || "00"}</span>
           ) : (
@@ -139,34 +149,47 @@ export function BlankSpread({
             </span>
           )
         )}
-        {ordered.map(({ slot }, n) => (
+        {ordered.map(({ slot }, n) => {
+          const on = tip?.n === n + 1;
+          const clip = design ? maskClip(slot.mask) : undefined;
+          const name = `Photo area ${String(n + 1).padStart(2, "0")}`;
+          return (
           <div
             key={`${slot.slot_id}-${n}`}
-            className="bs-win"
+            className={`bs-win ${design ? "art" : "plain"} ${on ? "on" : ""}`.trim()}
             data-slot-win={uid}
             data-testid={`slot-win-${n + 1}`}
-            aria-label={`Window ${String(n + 1).padStart(2, "0")}`}
+            role="button"
+            tabIndex={0}
+            aria-label={name}
+            aria-expanded={on && tip?.pinned ? true : undefined}
             style={{
               position: "absolute",
               left: `${slot.x_pct}%`, top: `${slot.y_pct}%`, width: `${slot.width_pct}%`, height: `${slot.height_pct}%`,
               zIndex: slot.z_index || n,
-              background: "repeating-linear-gradient(135deg,#EDE6D8 0 8px,#E6DED0 8px 16px)",
-              border: tip?.n === n + 1 ? "1.5px solid #2A211C" : "1px solid rgba(70,52,36,.45)",
+              clipPath: clip,
               boxSizing: "border-box",
               overflow: "hidden",
               cursor: "pointer",
+              ...(design ? {} : { background: "repeating-linear-gradient(135deg,#EDE6D8 0 8px,#E6DED0 8px 16px)", border: "1px solid rgba(70,52,36,.45)" }),
             }}
-            onPointerEnter={(e) => { keepTip(); if (tip?.pinned) return; placeTip(n + 1, slot, e.currentTarget, false); }}
-            onPointerLeave={() => hideTipSoon()}
             onClick={(e) => {
               e.preventDefault();
               e.stopPropagation();
               placeTip(n + 1, slot, e.currentTarget, true);
             }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                e.stopPropagation();
+                placeTip(n + 1, slot, e.currentTarget, true);
+              }
+            }}
           >
-            <b className="bs-num" style={{ position: "absolute", top: 5, left: 6, fontFamily: "ui-monospace, monospace", fontSize: compact ? 11 : 14, letterSpacing: "0.08em", color: "#6A5A48", fontWeight: 600 }}>{String(n + 1).padStart(2, "0")}</b>
+            <SlotHighlight mask={design ? slot.mask : null} />
           </div>
-        ))}
+          );
+        })}
       </div>
       {tip && typeof document !== "undefined" ? createPortal(
         <div
@@ -175,10 +198,12 @@ export function BlankSpread({
           className="slot-brief-tip"
           style={{ position: "fixed", left: tip.x, top: tip.y, zIndex: 80 }}
           onClick={(e) => e.stopPropagation()}
-          onPointerEnter={keepTip}
-          onPointerLeave={hideTipSoon}
         >
           <SlotBriefForm
+            facts={(() => {
+              const slot = list.find((x) => x.slot_id === tip.slotId);
+              return slot ? slotFacts(slot, width, height, sample) : null;
+            })()}
             n={tip.n}
             brief={tip.brief}
             people={people}
@@ -195,8 +220,9 @@ export function BlankSpread({
 }
 
 export function SlotBriefForm({
-  n, brief, people, canEdit, catalog, onChange, onClose,
+  n, brief, people, canEdit, catalog, onChange, onClose, facts,
 }: {
+  facts?: { label: string; value: string }[] | null;
   n: number;
   brief: SlotBriefEdit;
   people: RegistryPerson[];
@@ -209,9 +235,16 @@ export function SlotBriefForm({
   return (
     <div className="slot-brief-card">
       <header>
-        <span>Window {String(n).padStart(2, "0")}</span>
+        <span>Photo area {String(n).padStart(2, "0")}</span>
         <button type="button" aria-label="Close" onClick={onClose}>×</button>
       </header>
+      {facts && facts.length ? (
+        <dl className="slot-facts" data-testid="slot-facts">
+          {facts.map((f) => (
+            <div key={f.label}><dt>{f.label}</dt><dd>{f.value}</dd></div>
+          ))}
+        </dl>
+      ) : null}
       {canEdit ? (
         <>
           <label>Shot type

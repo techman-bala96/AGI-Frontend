@@ -19,6 +19,8 @@ import {
 } from "@/lib/review/editModel";
 import { CROWN_MIN, briefOf, crownClearance, roleName, slotChapter, slotState, slotTitle, whyNotPlaced } from "@/lib/review/slotInfo";
 import { SHOT_CHOICES, canEditSlotBrief, shotLabel, type SlotBriefEdit } from "@/lib/slotBrief";
+import { maskClip, useDesignImage, type SlotMask } from "@/lib/designArt";
+import { SlotHighlight } from "@/components/thoranam/SlotHighlight";
 
 type SlotIn = {
   id: number;
@@ -165,6 +167,8 @@ export function ReviewStudio({
   images = [],
   onPlace,
   sheetSize = "15x28",
+  designUrl,
+  overlayUrl,
 }: {
   albumId?: number;
   slots: SlotIn[];
@@ -175,7 +179,15 @@ export function ReviewStudio({
   images?: TrayPhoto[];
   onPlace?: (slotId: number, imageId: number) => Promise<void> | void;
   sheetSize?: string;
+  /** The template's own artwork for this spread. Photo areas keep their PSD outline. */
+  designUrl?: string | null;
+  /** PSD text and ornaments that sit above the photos, drawn over them. */
+  overlayUrl?: string | null;
 }) {
+  const design = useDesignImage(designUrl);
+  const overlay = useDesignImage(design ? overlayUrl : null);
+  // On the PSD design nothing is outlined until the user hovers or picks a photo area.
+  const [picked, setPicked] = useState(false);
   const history = useRef<History | null>(null);
   const [doc, setDoc] = useState<ReviewDoc>(() => docFromSlots(slots));
   const [tool, setTool] = useState<ToolId>("tone");
@@ -184,7 +196,7 @@ export function ReviewStudio({
   const [selected, setSelected] = useState<string[]>(active ? [active] : []);
   const [zoom, setZoom] = useState(1);
   const [before, setBefore] = useState(false);
-  const [showGuides, setShowGuides] = useState(true);
+  const [showGuides, setShowGuides] = useState(false);
   const [snapOn, setSnapOn] = useState(true);
   const [guide, setGuide] = useState<{ x: number | null; y: number | null }>({ x: null, y: null });
   const [proxy, setProxy] = useState<Record<string, string>>({});
@@ -578,6 +590,10 @@ export function ReviewStudio({
             >
               {doc.background.blur ? <div className="rs-ground-blur" style={{ backdropFilter: `blur(${doc.background.blur}px)` }} /> : null}
               {doc.background.texture ? <div className="review-texture" /> : null}
+              {design ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img className="rs-design" data-testid="review-design" src={design} alt="" draggable={false} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "fill", pointerEvents: "none", userSelect: "none" }} />
+              ) : null}
               {showGuides ? (
                 <div className="rs-guides" aria-hidden="true">
                   <i className="v" style={{ left: "33.333%" }} /><i className="v" style={{ left: "66.667%" }} />
@@ -593,12 +609,13 @@ export function ReviewStudio({
                 const look = id === active ? shown : before ? defaultPhoto() : doc.photos[id] || defaultPhoto();
                 const brief = briefOf(slot?.instructions);
                 const st = slot ? slotState(slot) : "empty";
-                const clearance = clearanceFor(slot, look, item);
+                const mask = design ? (slot?.instructions?.mask as SlotMask) : undefined;
+                const clip = mask ? maskClip(mask) : undefined;
                 return (
                   <button
                     key={id}
                     type="button"
-                    className={`rs-slot ${id === active ? "on" : ""} ${selected.includes(id) && id !== active ? "sel" : ""} ${image ? "" : "hole"} tool-${tool}`}
+                    className={`rs-slot ${design ? "art" : ""} ${design && picked && id === active ? "picked" : ""} ${id === active ? "on" : ""} ${selected.includes(id) && id !== active ? "sel" : ""} ${image ? "" : "hole"} tool-${tool}`.replace(/\s+/g, " ").trim()}
                     data-testid="review-slot"
                     aria-label={slot ? slotTitle(slot.slot_id_in_layout, brief) : "Window"}
                     style={{
@@ -608,9 +625,11 @@ export function ReviewStudio({
                       boxShadow: item.shadow ? `0 ${item.shadow}px ${item.shadow * 2}px rgba(0,0,0,.45)` : undefined,
                       mixBlendMode: item.blend as React.CSSProperties["mixBlendMode"],
                       transform: `rotate(${item.rotate}deg)`,
+                      ...(design ? { clipPath: clip, background: image ? undefined : "transparent" } : {}),
                     }}
                     onPointerDown={id === active ? onSheetPointer : undefined}
                     onClick={(event) => {
+                      setPicked(true);
                       const next = event.shiftKey ? Array.from(new Set([...selected, id])) : [id];
                       setSelected(next);
                       if (id !== active) { setActive(id); return; }
@@ -634,21 +653,27 @@ export function ReviewStudio({
                         }}
                       />
                     ) : (
-                      <span className="rs-hole">
-                        <b>{String(windowNos[id] || 0).padStart(2, "0")}</b>
-                      </span>
+                      design ? null : (
+                        <span className="rs-hole">
+                          <b>{String(windowNos[id] || 0).padStart(2, "0")}</b>
+                        </span>
+                      )
                     )}
                     {look.vignette > 0 ? <i className="review-vignette" style={{ opacity: look.vignette }} /> : null}
                     {look.grain > 0 ? <i className="review-grain" style={{ opacity: Math.min(0.55, look.grain) }} /> : null}
                     {doc.notes[id] ? <em className="rs-badge notes">Treatment</em> : null}
-                    {clearance != null && clearance < CROWN_MIN ? <em className={`rs-badge warn ${clearance < 0 ? "cut" : ""}`} data-testid="crown-warning" role="status" title={clearance < 0 ? "This crop cuts the top of a head. Move or scale the photo." : "The crop leaves too little room above the head."}><Icon name="warn" />{clearance < 0 ? "Head cut off" : "Head tight"}</em> : null}
+                    {design ? <SlotHighlight mask={mask} className="rs-hl" /> : null}
                     {look.heal.map((dab, index) => (
                       <i key={`${dab.x}-${index}`} className="review-heal" style={{ left: `${dab.x}%`, top: `${dab.y}%`, width: dab.r * 2, height: dab.r * 2 }} />
                     ))}
                   </button>
                 );
               })}
-              <i className="paper-fold" aria-hidden="true" />
+              {design ? null : <i className="paper-fold" aria-hidden="true" />}
+              {overlay ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img className="rs-overlay" data-testid="review-overlay" src={overlay} alt="" draggable={false} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "fill", pointerEvents: "none", userSelect: "none", zIndex: 90 }} />
+              ) : null}
               {doc.texts.map((text) => (
                 <div key={text.id} className="review-text" style={{ left: `${text.x}%`, top: `${text.y}%`, fontSize: text.size }}>{text.text}</div>
               ))}
