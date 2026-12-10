@@ -185,6 +185,8 @@ export type LayoutText = {
 
 export type AvailableTemplate = {
   id: string;
+  /** Display name from the catalog, e.g. "Wedding 15×28 · Sheet 1". */
+  title?: string | null;
   preview_image_url?: string;
   preview_frames?: string[];
   preview_sprite_url?: string;

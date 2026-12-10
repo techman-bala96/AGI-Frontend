@@ -378,6 +378,7 @@ function fallbackSlots(): import("@/lib/api").CatalogSlot[] {
 }
 
 function templateName(t: AvailableTemplate, index: number) {
+  if (t.title) return t.title;
   const tag = (t.style_tags || [])[0] || "";
   const name = tag.split("·").pop()?.trim();
   if (name) return name.replace(/spread \d+$/i, `spread ${String(index + 1).padStart(2, "0")}`).replace(/\b\w/, (c) => c.toUpperCase());
