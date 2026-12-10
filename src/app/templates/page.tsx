@@ -314,6 +314,7 @@ function GambitsInner() {
                     templateId={t.id}
                     role={role}
                     label={templateName(t, index)}
+                    designUrl={t.design_image_url}
                   />
                 ) : (
                   <div className="gb-blank"><span>Blank layout</span></div>
@@ -336,7 +337,9 @@ function GambitsInner() {
           <p className="gb-note" style={{ margin: "6px 0 14px" }}>
             {samplePreview
               ? "Sample photographs are only a preview of how a finished spread can look. They are not part of this template and will not be printed."
-              : "Empty windows on the cream page. Auto-fill places your uploaded photographs here later, in the review editor."}
+              : selected.design_image_url
+                ? "The template exactly as designed, with its photo areas empty. Auto-fill places your uploaded photographs in these areas later, in the review editor."
+                : "Empty windows on the cream page. Auto-fill places your uploaded photographs here later, in the review editor."}
           </p>
           <div className="gb-detail-art">
             {samplePreview && selected.preview_image_url ? (
@@ -352,6 +355,7 @@ function GambitsInner() {
                 people={people}
                 templateId={selected.id}
                 role={role}
+                designUrl={selected.design_image_url}
                 detail
                 label={templateName(selected, cards.indexOf(selected))}
               />

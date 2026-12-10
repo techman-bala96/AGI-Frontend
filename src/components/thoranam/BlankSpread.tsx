@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import type { CatalogSlot, LayoutText } from "@/lib/api";
 import { roleName } from "@/lib/review/slotInfo";
 import { canEditSlotBrief, loadCatalogBriefs, saveCatalogBrief, shotLabel, SHOT_CHOICES, type SlotBriefEdit } from "@/lib/slotBrief";
+import { labelSpot, maskClip, useDesignImage } from "@/lib/designArt";
 
 export type RegistryPerson = { label: string; role_key?: string | null };
 
@@ -43,11 +44,16 @@ type Props = {
   label?: string;
   templateId?: string | null;
   role?: string | null;
+  /** The template's own artwork. When it loads, the page looks exactly like the PSD. */
+  designUrl?: string | null;
 };
 
 type Tip = { n: number; slotId: string; brief: SlotBriefEdit; x: number; y: number; pinned: boolean };
 
-/** Cream album page. Windows show only their number until hover or click. */
+/**
+ * Album page. With the template's artwork it shows the real design and the empty photo areas
+ * exactly as drawn; otherwise a cream page. Windows show only their number until hover or click.
+ */
 export function BlankSpread({
   slots = [],
   texts = [],
@@ -60,7 +66,9 @@ export function BlankSpread({
   label,
   templateId,
   role,
+  designUrl,
 }: Props) {
+  const design = useDesignImage(designUrl);
   const list = slots || [];
   const notes = texts || [];
   const landscape = String(orientation || "landscape").toLowerCase() !== "portrait";
@@ -127,10 +135,14 @@ export function BlankSpread({
 
   return (
     <div className={`blank-spread ${detail ? "detail" : "compact"} ${landscape ? "land" : "port"} ${className}`.trim()} style={root} role="img" aria-label={label || "Blank album spread"}>
-      <div className="bs-paper" style={paper}>
-        <i className="bs-margin" style={margin} aria-hidden="true" />
-        <i className={`bs-gutter ${landscape ? "v" : "h"}`} style={gutter} aria-hidden="true" />
-        {notes.map((t, i) =>
+      <div className={`bs-paper ${design ? "design" : ""}`.trim()} style={design ? { ...paper, background: "#fff" } : paper}>
+        {design ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img className="bs-design" data-testid="template-design" src={design} alt="" draggable={false} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "fill", pointerEvents: "none", userSelect: "none" }} />
+        ) : null}
+        {design ? null : <i className="bs-margin" style={margin} aria-hidden="true" />}
+        {design ? null : <i className={`bs-gutter ${landscape ? "v" : "h"}`} style={gutter} aria-hidden="true" />}
+        {(design ? [] : notes).map((t, i) =>
           t.kind === "folio" ? (
             <span key={`f-${i}`} className="bs-folio" style={{ position: "absolute", left: `${t.x_pct}%`, top: `${t.y_pct}%`, width: `${t.w_pct}%`, height: `${t.h_pct}%`, display: "flex", alignItems: "flex-end", justifyContent: t.align === "right" ? "flex-end" : "flex-start", fontFamily: "ui-monospace, monospace", fontSize: compact ? 8 : 11, letterSpacing: "0.14em", color: "#8A7A68" }}>{t.text || "00"}</span>
           ) : (
@@ -139,7 +151,11 @@ export function BlankSpread({
             </span>
           )
         )}
-        {ordered.map(({ slot }, n) => (
+        {ordered.map(({ slot }, n) => {
+          const on = tip?.n === n + 1;
+          const clip = design ? maskClip(slot.mask) : undefined;
+          const spot = design ? labelSpot(slot.mask) : null;
+          return (
           <div
             key={`${slot.slot_id}-${n}`}
             className="bs-win"
@@ -150,8 +166,9 @@ export function BlankSpread({
               position: "absolute",
               left: `${slot.x_pct}%`, top: `${slot.y_pct}%`, width: `${slot.width_pct}%`, height: `${slot.height_pct}%`,
               zIndex: slot.z_index || n,
-              background: "repeating-linear-gradient(135deg,#EDE6D8 0 8px,#E6DED0 8px 16px)",
-              border: tip?.n === n + 1 ? "1.5px solid #2A211C" : "1px solid rgba(70,52,36,.45)",
+              ...(design
+                ? { background: on ? "rgba(246,185,59,.28)" : "transparent", border: "none", clipPath: clip, outline: on && !clip ? "2px solid #F6B93B" : undefined, outlineOffset: -2 }
+                : { background: "repeating-linear-gradient(135deg,#EDE6D8 0 8px,#E6DED0 8px 16px)", border: on ? "1.5px solid #2A211C" : "1px solid rgba(70,52,36,.45)" }),
               boxSizing: "border-box",
               overflow: "hidden",
               cursor: "pointer",
@@ -164,9 +181,15 @@ export function BlankSpread({
               placeTip(n + 1, slot, e.currentTarget, true);
             }}
           >
-            <b className="bs-num" style={{ position: "absolute", top: 5, left: 6, fontFamily: "ui-monospace, monospace", fontSize: compact ? 11 : 14, letterSpacing: "0.08em", color: "#6A5A48", fontWeight: 600 }}>{String(n + 1).padStart(2, "0")}</b>
+            <b
+              className="bs-num"
+              style={design
+                ? { position: "absolute", top: spot ? spot.top : 5, left: spot ? spot.left : 6, marginTop: spot ? 0 : undefined, fontFamily: "ui-monospace, monospace", fontSize: compact ? 10 : 13, letterSpacing: "0.06em", color: "#2A211C", fontWeight: 700, background: "rgba(255,255,255,.88)", borderRadius: 999, padding: compact ? "1px 5px" : "2px 7px", lineHeight: 1.2 }
+                : { position: "absolute", top: 5, left: 6, fontFamily: "ui-monospace, monospace", fontSize: compact ? 11 : 14, letterSpacing: "0.08em", color: "#6A5A48", fontWeight: 600 }}
+            >{String(n + 1).padStart(2, "0")}</b>
           </div>
-        ))}
+          );
+        })}
       </div>
       {tip && typeof document !== "undefined" ? createPortal(
         <div

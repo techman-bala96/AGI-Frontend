@@ -149,6 +149,8 @@ export type AvailableTemplateFilters = {
 
 export type CatalogSlot = {
   slot_id: string;
+  /** Visible outline of the photo area, slot-normalised. */
+  mask?: { kind?: string; points?: number[][] } | null;
   x_pct: number;
   y_pct: number;
   width_pct: number;
@@ -204,6 +206,8 @@ export type AvailableTemplate = {
   canvas_height?: number | null;
   slots?: CatalogSlot[];
   texts?: LayoutText[];
+  /** The PSD's own artwork: background, text, decorations and the empty photo areas. */
+  design_image_url?: string | null;
 };
 
 /**

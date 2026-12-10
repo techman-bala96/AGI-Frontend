@@ -19,6 +19,7 @@ import {
 } from "@/lib/review/editModel";
 import { CROWN_MIN, briefOf, crownClearance, roleName, slotChapter, slotState, slotTitle, whyNotPlaced } from "@/lib/review/slotInfo";
 import { SHOT_CHOICES, canEditSlotBrief, shotLabel, type SlotBriefEdit } from "@/lib/slotBrief";
+import { labelSpot, maskClip, useDesignImage, type SlotMask } from "@/lib/designArt";
 
 type SlotIn = {
   id: number;
@@ -165,6 +166,7 @@ export function ReviewStudio({
   images = [],
   onPlace,
   sheetSize = "15x28",
+  designUrl,
 }: {
   albumId?: number;
   slots: SlotIn[];
@@ -175,7 +177,10 @@ export function ReviewStudio({
   images?: TrayPhoto[];
   onPlace?: (slotId: number, imageId: number) => Promise<void> | void;
   sheetSize?: string;
+  /** The template's own artwork for this spread. Photo areas keep their PSD outline. */
+  designUrl?: string | null;
 }) {
+  const design = useDesignImage(designUrl);
   const history = useRef<History | null>(null);
   const [doc, setDoc] = useState<ReviewDoc>(() => docFromSlots(slots));
   const [tool, setTool] = useState<ToolId>("tone");
@@ -578,6 +583,10 @@ export function ReviewStudio({
             >
               {doc.background.blur ? <div className="rs-ground-blur" style={{ backdropFilter: `blur(${doc.background.blur}px)` }} /> : null}
               {doc.background.texture ? <div className="review-texture" /> : null}
+              {design ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img className="rs-design" data-testid="review-design" src={design} alt="" draggable={false} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "fill", pointerEvents: "none", userSelect: "none" }} />
+              ) : null}
               {showGuides ? (
                 <div className="rs-guides" aria-hidden="true">
                   <i className="v" style={{ left: "33.333%" }} /><i className="v" style={{ left: "66.667%" }} />
@@ -594,6 +603,9 @@ export function ReviewStudio({
                 const brief = briefOf(slot?.instructions);
                 const st = slot ? slotState(slot) : "empty";
                 const clearance = clearanceFor(slot, look, item);
+                const mask = design ? (slot?.instructions?.mask as SlotMask) : undefined;
+                const clip = mask ? maskClip(mask) : undefined;
+                const spot = mask ? labelSpot(mask) : null;
                 return (
                   <button
                     key={id}
@@ -608,6 +620,7 @@ export function ReviewStudio({
                       boxShadow: item.shadow ? `0 ${item.shadow}px ${item.shadow * 2}px rgba(0,0,0,.45)` : undefined,
                       mixBlendMode: item.blend as React.CSSProperties["mixBlendMode"],
                       transform: `rotate(${item.rotate}deg)`,
+                      ...(design ? { clipPath: clip, background: image ? undefined : "transparent" } : {}),
                     }}
                     onPointerDown={id === active ? onSheetPointer : undefined}
                     onClick={(event) => {
@@ -634,9 +647,13 @@ export function ReviewStudio({
                         }}
                       />
                     ) : (
-                      <span className="rs-hole">
-                        <b>{String(windowNos[id] || 0).padStart(2, "0")}</b>
-                      </span>
+                      design ? (
+                        <b className="rs-design-num" style={{ position: "absolute", left: spot ? spot.left : 8, top: spot ? spot.top : 8, fontFamily: "ui-monospace, monospace", fontSize: 13, fontWeight: 700, color: "#2A211C", background: "rgba(255,255,255,.88)", borderRadius: 999, padding: "2px 7px", lineHeight: 1.2 }}>{String(windowNos[id] || 0).padStart(2, "0")}</b>
+                      ) : (
+                        <span className="rs-hole">
+                          <b>{String(windowNos[id] || 0).padStart(2, "0")}</b>
+                        </span>
+                      )
                     )}
                     {look.vignette > 0 ? <i className="review-vignette" style={{ opacity: look.vignette }} /> : null}
                     {look.grain > 0 ? <i className="review-grain" style={{ opacity: Math.min(0.55, look.grain) }} /> : null}
@@ -648,7 +665,7 @@ export function ReviewStudio({
                   </button>
                 );
               })}
-              <i className="paper-fold" aria-hidden="true" />
+              {design ? null : <i className="paper-fold" aria-hidden="true" />}
               {doc.texts.map((text) => (
                 <div key={text.id} className="review-text" style={{ left: `${text.x}%`, top: `${text.y}%`, fontSize: text.size }}>{text.text}</div>
               ))}

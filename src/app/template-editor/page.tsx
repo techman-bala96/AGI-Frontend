@@ -127,6 +127,7 @@ function TemplateInner() {
           images={images}
           onPlace={place}
           sheetSize={size}
+          designUrl={typeof sheet.layout_json?.design_url === "string" ? sheet.layout_json.design_url : null}
         />
       )}
     </FlowShell>
