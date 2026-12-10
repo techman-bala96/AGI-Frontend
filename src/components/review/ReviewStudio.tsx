@@ -196,7 +196,7 @@ export function ReviewStudio({
   const [selected, setSelected] = useState<string[]>(active ? [active] : []);
   const [zoom, setZoom] = useState(1);
   const [before, setBefore] = useState(false);
-  const [showGuides, setShowGuides] = useState(true);
+  const [showGuides, setShowGuides] = useState(false);
   const [snapOn, setSnapOn] = useState(true);
   const [guide, setGuide] = useState<{ x: number | null; y: number | null }>({ x: null, y: null });
   const [proxy, setProxy] = useState<Record<string, string>>({});
