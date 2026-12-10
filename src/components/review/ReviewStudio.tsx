@@ -609,7 +609,6 @@ export function ReviewStudio({
                 const look = id === active ? shown : before ? defaultPhoto() : doc.photos[id] || defaultPhoto();
                 const brief = briefOf(slot?.instructions);
                 const st = slot ? slotState(slot) : "empty";
-                const clearance = clearanceFor(slot, look, item);
                 const mask = design ? (slot?.instructions?.mask as SlotMask) : undefined;
                 const clip = mask ? maskClip(mask) : undefined;
                 return (
@@ -663,7 +662,6 @@ export function ReviewStudio({
                     {look.vignette > 0 ? <i className="review-vignette" style={{ opacity: look.vignette }} /> : null}
                     {look.grain > 0 ? <i className="review-grain" style={{ opacity: Math.min(0.55, look.grain) }} /> : null}
                     {doc.notes[id] ? <em className="rs-badge notes">Treatment</em> : null}
-                    {clearance != null && clearance < CROWN_MIN ? <em className={`rs-badge warn ${clearance < 0 ? "cut" : ""}`} data-testid="crown-warning" role="status" title={clearance < 0 ? "This crop cuts the top of a head. Move or scale the photo." : "The crop leaves too little room above the head."}><Icon name="warn" />{clearance < 0 ? "Head cut off" : "Head tight"}</em> : null}
                     {design ? <SlotHighlight mask={mask} className="rs-hl" /> : null}
                     {look.heal.map((dab, index) => (
                       <i key={`${dab.x}-${index}`} className="review-heal" style={{ left: `${dab.x}%`, top: `${dab.y}%`, width: dab.r * 2, height: dab.r * 2 }} />
