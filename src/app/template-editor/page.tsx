@@ -128,6 +128,7 @@ function TemplateInner() {
           onPlace={place}
           sheetSize={size}
           designUrl={typeof sheet.layout_json?.design_url === "string" ? sheet.layout_json.design_url : null}
+          overlayUrl={typeof sheet.layout_json?.overlay_url === "string" ? sheet.layout_json.overlay_url : null}
         />
       )}
     </FlowShell>

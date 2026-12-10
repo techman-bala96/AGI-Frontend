@@ -151,6 +151,8 @@ export type CatalogSlot = {
   slot_id: string;
   /** Visible outline of the photo area, slot-normalised. */
   mask?: { kind?: string; points?: number[][] } | null;
+  /** Sample photo shown in this area of the sample preview. */
+  sample?: { photo?: string; crop?: number[]; people?: number; full_body?: boolean } | null;
   x_pct: number;
   y_pct: number;
   width_pct: number;
@@ -210,6 +212,10 @@ export type AvailableTemplate = {
   texts?: LayoutText[];
   /** The PSD's own artwork: background, text, decorations and the empty photo areas. */
   design_image_url?: string | null;
+  /** The same design filled with real wedding sample photos. */
+  sample_preview_url?: string | null;
+  /** PSD text and ornaments that sit above the photos (transparent PNG). */
+  overlay_image_url?: string | null;
 };
 
 /**

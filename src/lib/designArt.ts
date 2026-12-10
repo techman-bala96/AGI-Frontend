@@ -39,7 +39,8 @@ export function useDesignImage(url?: string | null): string | null {
   return src;
 }
 
-function pts(mask: SlotMask): number[][] | null {
+/** Polygon points of a shaped photo area, or null for a plain rectangle. */
+export function maskPoints(mask: SlotMask): number[][] | null {
   const list = mask?.points;
   if (!Array.isArray(list) || list.length < 3 || mask?.kind === "rect") return null;
   return list;
@@ -47,31 +48,48 @@ function pts(mask: SlotMask): number[][] | null {
 
 /** CSS clip-path for a non-rectangular photo area. */
 export function maskClip(mask: SlotMask): string | undefined {
-  const list = pts(mask);
+  const list = maskPoints(mask);
   if (!list) return undefined;
   return `polygon(${list.map(([u, v]) => `${(u * 100).toFixed(2)}% ${(v * 100).toFixed(2)}%`).join(", ")})`;
 }
 
-function inside(u: number, v: number, poly: number[][]): boolean {
-  let hit = false;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const [xi, yi] = poly[i];
-    const [xj, yj] = poly[j];
-    if ((yi > v) !== (yj > v) && u < ((xj - xi) * (v - yi)) / ((yj - yi) || 1e-9) + xi) hit = !hit;
-  }
-  return hit;
+export type SlotSample = { photo?: string; crop?: number[]; people?: number } | null | undefined;
+
+const PRINT_DPI = 300;
+
+function pct(v: number): string {
+  return `${Math.round(v * 100)}%`;
 }
 
-/** Top-left point of the visible area where a window number fits, in slot percent. */
-export function labelSpot(mask: SlotMask): { left: string; top: string } | null {
-  const list = pts(mask);
-  if (!list) return null;
-  for (let v = 0.04; v < 0.9; v += 0.04) {
-    for (let u = 0.03; u < 0.9; u += 0.03) {
-      if (inside(u, v, list) && inside(u + 0.08, v + 0.1, list) && inside(u, v + 0.1, list) && inside(u + 0.08, v, list)) {
-        return { left: `${(u * 100).toFixed(1)}%`, top: `${(v * 100).toFixed(1)}%` };
-      }
+/** A readable name for a sample photo file stem ("gen-wt-34-candids" -> "Candids"). */
+export function samplePhotoName(stem?: string): string {
+  const words = String(stem || "").replace(/^gen-/, "").split("-").filter((w) => !/^(wt|wc|fullhead|wedding|\d+)$/.test(w));
+  const text = words.join(" ") || "sample";
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** Size, shape and sample crop of one photo area, for its details popover. */
+export function slotFacts(
+  slot: { width_pct: number; height_pct: number; mask?: SlotMask; sample?: SlotSample },
+  canvasW?: number | null,
+  canvasH?: number | null,
+  sample = false,
+): { label: string; value: string }[] {
+  const W = canvasW || 8400;
+  const H = canvasH || 4500;
+  const pw = Math.round((W * slot.width_pct) / 100);
+  const ph = Math.round((H * slot.height_pct) / 100);
+  const facts = [
+    { label: "Size", value: `${(pw / PRINT_DPI).toFixed(1)} × ${(ph / PRINT_DPI).toFixed(1)} in · ${pw} × ${ph} px` },
+    { label: "Shape", value: maskPoints(slot.mask) ? "Shaped, follows the design outline" : pw > ph * 1.15 ? "Landscape rectangle" : ph > pw * 1.15 ? "Portrait rectangle" : "Square" },
+  ];
+  const s = slot.sample;
+  if (sample && s?.photo) {
+    facts.push({ label: "Sample photo", value: `${samplePhotoName(s.photo)}${s.people ? ` · ${s.people} ${s.people === 1 ? "person" : "people"}` : ""}` });
+    if (Array.isArray(s.crop) && s.crop.length === 4) {
+      const [x, y, w, h] = s.crop;
+      facts.push({ label: "Crop", value: `${pct(w)} × ${pct(h)} of the photo, from ${pct(x)} left, ${pct(y)} top · faces kept whole` });
     }
   }
-  return null;
+  return facts;
 }

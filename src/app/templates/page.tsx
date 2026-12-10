@@ -67,7 +67,7 @@ function GambitsInner() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [view, setView] = useState<"library" | "sets">("sets");
-  const [samplePreview, setSamplePreview] = useState(false);
+  const [samplePreview, setSamplePreview] = useState(true);
   const [people, setPeople] = useState<RegistryPerson[]>([]);
   const [role, setRole] = useState("");
 
@@ -210,7 +210,7 @@ function GambitsInner() {
       albumId={albumId}
       kicker="Step 04 · Gambits"
       headline="Blank spreads, ready for *your* photographs."
-      lede="Each template is an empty layout: numbered windows on the cream page. Hover or tap a window to see the shot type, whether it is required, and who it is for. Your photographs go in later, after you upload them."
+      lede="Each template is a real album page design. Point at a photo area to see it, click or tap it for its size and brief. Your photographs go in later, after you upload them."
       onNext={next}
       nextDisabled={source === "sets" ? !setPick : !selected}
       meta={source === "sets" ? (pickedSet ? pickedSet.name : "Choose a set") : selected ? templateName(selected, cards.indexOf(selected)) : `${cards.length} spreads`}
@@ -253,14 +253,14 @@ function GambitsInner() {
           <label className="gb-demo">
             <input type="checkbox" checked={samplePreview} onChange={(e) => setSamplePreview(e.target.checked)} />
             <span>Preview with sample photos</span>
-            <small>Demo only — not part of the template</small>
+            <small>Samples only, never printed</small>
           </label>
         ) : null}
       </div>
       <p className="gb-note" data-testid="fallback-note">
         {source === "sets"
           ? "Studio sets are the PSDs your studio published for this category. The newest is selected, and auto-fill uses it."
-          : `${cards.length} blank spreads for this event and look, in ${size ? size.replace("x", "×") : "this size"}. Hover or tap a window for its brief. Sample photographs are a demo only, off unless you turn them on.`}
+          : `${cards.length} blank spreads for this event and look, in ${size ? size.replace("x", "×") : "this size"}. Shown with real wedding sample photos; turn them off to see the empty design. Samples are never printed.`}
       </p>
       {error ? <div className="note state-error" role="alert" style={{ marginBottom: 16 }}>{error}</div> : null}
 
@@ -300,7 +300,7 @@ function GambitsInner() {
           {cards.map((t, index) => (
             <button key={t.id} type="button" className={`gb-card ${picked === t.id ? "sel" : ""}`} onClick={() => setPicked(t.id)}>
               <div className="gb-pic">
-                {samplePreview && t.preview_image_url ? (
+                {samplePreview && t.preview_image_url && !t.design_image_url ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img className="gb-img" src={t.preview_image_url} alt="Demo fill with sample photographs" loading={index < 3 ? "eager" : "lazy"} decoding="async" onLoad={(e) => { if (e.currentTarget.naturalWidth < 40) e.currentTarget.style.display = "none"; }} onError={(e) => { e.currentTarget.style.display = "none"; }} />
                 ) : (t.slots && t.slots.length) || (t.texts && t.texts.length) ? (
@@ -314,12 +314,13 @@ function GambitsInner() {
                     templateId={t.id}
                     role={role}
                     label={templateName(t, index)}
-                    designUrl={t.design_image_url}
+                    designUrl={artUrl(t, samplePreview)}
+                    sample={samplePreview && Boolean(t.sample_preview_url)}
                   />
                 ) : (
                   <div className="gb-blank"><span>Blank layout</span></div>
                 )}
-                {samplePreview ? <span className="gb-demo-tag">Demo fill</span> : null}
+                {samplePreview && !t.sample_preview_url ? <span className="gb-demo-tag">Demo fill</span> : null}
                 {picked === t.id ? <span className="look2-sel">Selected</span> : null}
               </div>
               <div className="gb-body">
@@ -333,16 +334,16 @@ function GambitsInner() {
       )}
       {selected && source === "library" ? (
         <div className="card pad gb-detail" style={{ marginTop: 18 }}>
-          <h2 className="h2" style={{ fontSize: 26 }}>{samplePreview ? "Demo fill — not the template" : "The blank template"}</h2>
+          <h2 className="h2" style={{ fontSize: 26 }}>{samplePreview ? "With sample photos" : "The template as designed"}</h2>
           <p className="gb-note" style={{ margin: "6px 0 14px" }}>
             {samplePreview
-              ? "Sample photographs are only a preview of how a finished spread can look. They are not part of this template and will not be printed."
+              ? "Real wedding sample photos, placed the way auto-fill places yours: every area filled edge to edge, faces and heads kept whole. The samples are not part of the template and are never printed."
               : selected.design_image_url
                 ? "The template exactly as designed, with its photo areas empty. Auto-fill places your uploaded photographs in these areas later, in the review editor."
                 : "Empty windows on the cream page. Auto-fill places your uploaded photographs here later, in the review editor."}
           </p>
           <div className="gb-detail-art">
-            {samplePreview && selected.preview_image_url ? (
+            {samplePreview && selected.preview_image_url && !selected.design_image_url ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img className="gb-detail-img" src={selected.preview_image_url} alt="Demo fill with sample photographs" />
             ) : (
@@ -355,14 +356,15 @@ function GambitsInner() {
                 people={people}
                 templateId={selected.id}
                 role={role}
-                designUrl={selected.design_image_url}
+                designUrl={artUrl(selected, samplePreview)}
+                sample={samplePreview && Boolean(selected.sample_preview_url)}
                 detail
                 label={templateName(selected, cards.indexOf(selected))}
               />
             )}
           </div>
           <p className="gb-note" style={{ marginTop: 14 }}>
-            Hover a window, or tap it, to see the shot type, whether it is required, who it is for, and any edit notes. The windows themselves cannot be moved or resized.
+            Point at a photo area to see its outline. Click or tap it for its size, shape{samplePreview ? ", the sample crop" : ""} and brief. Photo areas cannot be moved or resized.
           </p>
         </div>
       ) : null}
@@ -375,6 +377,11 @@ function fallbackSlots(): import("@/lib/api").CatalogSlot[] {
     { slot_id: "window-1", x_pct: 4, y_pct: 8, width_pct: 42, height_pct: 80, z_index: 0, shot_type: "photo", requirement: "optional", label: "Photo window" },
     { slot_id: "window-2", x_pct: 54, y_pct: 8, width_pct: 42, height_pct: 80, z_index: 1, shot_type: "photo", requirement: "optional", label: "Photo window" },
   ];
+}
+
+/** The PSD filled with sample photos when the toggle is on, else the empty design. */
+function artUrl(t: AvailableTemplate, sample: boolean): string | null | undefined {
+  return (sample && t.sample_preview_url) || t.design_image_url;
 }
 
 function templateName(t: AvailableTemplate, index: number) {
