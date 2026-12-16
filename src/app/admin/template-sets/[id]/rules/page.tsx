@@ -71,8 +71,11 @@ export default function SlotRulesPage() {
     const file = files.find((item) => item.file_id === (keep?.fileId ?? fileId)) || files[0] || next.files[0];
     if (!file) return;
     setFileId(file.file_id);
-    const slot = file.slots.find((item) => item.slot_name === (keep?.slotName ?? slotName)) || file.slots.find(needsBriefing) || file.slots[0];
+    // Slot details open only when a slot is clicked; on load or import nothing is preselected.
+    const wanted = keep?.slotName ?? (file.file_id === fileId ? slotName : null);
+    const slot = wanted ? file.slots.find((item) => item.slot_name === wanted) : undefined;
     if (slot) openSlot(slot, file.file_id);
+    else { setSlotName(null); setForm(null); }
   }
 
   function openSlot(slot: SlotRuleView, nextFileId = fileId) {
@@ -224,8 +227,8 @@ export default function SlotRulesPage() {
                 className={item.file_id === fileId ? "on" : ""}
                 onClick={() => {
                   setFileId(item.file_id);
-                  const next = item.slots.find(needsBriefing) || item.slots[0];
-                  if (next) openSlot(next, item.file_id);
+                  setSlotName(null);
+                  setForm(null);
                 }}
               >
                 PSD {index + 1} · {item.filename}
@@ -255,6 +258,13 @@ export default function SlotRulesPage() {
                 </div>
                 {file.slots.length === 0 ? <div className="note" style={{ marginTop: 12 }}>This file was not accepted, so it has no slots to brief.</div> : null}
               </div>
+              {!(form && slot) ? (
+                <div className="rule-side">
+                  <div className="card pad rule-pick-hint" data-testid="slot-pick-hint">
+                    <p className="muted" style={{ margin: 0 }}>Click a window on the sheet to see its slot info.</p>
+                  </div>
+                </div>
+              ) : null}
               {form && slot ? (
                 <div className="rule-side">
                 <SlotLayerInfoPanel

@@ -633,3 +633,30 @@
 }
 .rs-inspector .slot-brief-fields legend{color:var(--paper)}
 .rs-inspector .slot-brief-fields fieldset label{color:var(--paper)}
+
+/* Template preview: show only the PSD design. A slot outline appears only while the cursor is over that slot. */
+.rule-sheet .rule-hit,
+.rule-sheet .rule-hit.on,
+.rule-sheet .rule-hit.brief{
+  background:transparent!important;
+  border:2px solid transparent!important;
+  border-style:solid!important;
+  box-shadow:none!important;
+  outline:none;
+  cursor:pointer;
+}
+.rule-sheet .rule-hit::after{
+  content:"";
+  position:absolute;
+  inset:0;
+  border:2px solid #F6B93B;
+  border-radius:2px;
+  box-shadow:0 0 0 1px rgba(20,17,15,.35),0 0 14px rgba(246,185,59,.45),inset 0 0 0 9999px rgba(246,185,59,.14);
+  opacity:0;
+  transform:scale(.985);
+  transition:opacity .22s ease,transform .22s ease;
+  pointer-events:none;
+}
+.rule-sheet .rule-hit:hover::after,
+.rule-sheet .rule-hit:focus-visible::after{opacity:1;transform:scale(1)}
+@media (prefers-reduced-motion:reduce){.rule-sheet .rule-hit::after{transition:none;transform:none}}
