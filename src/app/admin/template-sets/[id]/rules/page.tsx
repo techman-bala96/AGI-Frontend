@@ -54,6 +54,7 @@ export default function SlotRulesPage() {
   const [doc, setDoc] = useState<SlotRulesDocument | null>(null);
   const [fileId, setFileId] = useState<number | null>(null);
   const [slotName, setSlotName] = useState<string | null>(null);
+  const [hoverSlot, setHoverSlot] = useState<string | null>(null);
   const [form, setForm] = useState<SlotRuleValues | null>(null);
   const [sources, setSources] = useState<Record<string, string>>({});
   const [extras, setExtras] = useState<string[]>([]);
@@ -260,6 +261,9 @@ export default function SlotRulesPage() {
                               tabIndex={0}
                               aria-label={slotTitle(item.slot_name)}
                               data-testid="slot-hit"
+                              data-slot={item.slot_name}
+                              onMouseEnter={() => setHoverSlot(item.slot_name)}
+                              onMouseLeave={() => setHoverSlot((cur) => (cur === item.slot_name ? null : cur))}
                               onClick={() => openSlot(item, file.file_id)}
                               onKeyDown={(e) => {
                                 if (e.key === "Enter" || e.key === " ") {
@@ -268,6 +272,24 @@ export default function SlotRulesPage() {
                                 }
                               }}
                             />
+                          );
+                        })}
+                      {/* Highlight: tint only where no slot drawn above hides it; gold line only on the slot's own outer edge. */}
+                      {[...file.slots]
+                        .filter((item) => !item.visible?.hidden && item.visible?.outline)
+                        .map((item) => {
+                          const on = item.slot_name === slotName || item.slot_name === hoverSlot;
+                          const clip = "slot-clip-" + file.file_id + "-" + item.slot_name;
+                          return (
+                            <g key={"hl-" + item.slot_name} className={"rule-hl" + (on ? " on" : "")} data-hl={item.slot_name} pointerEvents="none">
+                              <defs>
+                                <clipPath id={clip} clipPathUnits="userSpaceOnUse">
+                                  <path d={item.visible?.shown || item.visible?.outline || ""} clipRule="evenodd" />
+                                </clipPath>
+                              </defs>
+                              <path className="rule-hl-tint" d={item.visible?.shown || ""} fillRule="evenodd" />
+                              <path className="rule-hl-line" d={item.visible?.outline || ""} fillRule="evenodd" clipPath={"url(#" + clip + ")"} />
+                            </g>
                           );
                         })}
                     </svg>
