@@ -5,11 +5,13 @@ import { useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import { AdminShell } from "@/components/thoranam/AdminShell";
 import { AuthThumb } from "@/components/thoranam/FileReport";
+import { SlotLayerInfoPanel } from "@/components/thoranam/SlotLayerInfoPanel";
 import {
   downloadSlotRules,
   getSlotRules,
   importSlotRules,
   saveSlotRules,
+  type LayerInfoView,
   type SlotRuleValues,
   type SlotRuleView,
   type SlotRulesDocument,
@@ -162,6 +164,16 @@ export default function SlotRulesPage() {
     }
   }
 
+  function layerInfoSaved(next: LayerInfoView) {
+    setDoc((current) => current ? {
+      ...current,
+      files: current.files.map((item) => item.file_id !== fileId ? item : {
+        ...item,
+        slots: item.slots.map((s) => s.slot_name === slotName ? { ...s, layer_info: next } : s),
+      }),
+    } : current);
+  }
+
   const aspect = file?.canvas?.width && file.canvas.height ? `${file.canvas.width} / ${file.canvas.height}` : "28 / 15";
 
   return (
@@ -244,6 +256,15 @@ export default function SlotRulesPage() {
                 {file.slots.length === 0 ? <div className="note" style={{ marginTop: 12 }}>This file was not accepted, so it has no slots to brief.</div> : null}
               </div>
               {form && slot ? (
+                <div className="rule-side">
+                <SlotLayerInfoPanel
+                  setId={setId}
+                  fileId={file.file_id}
+                  slotName={slot.slot_name}
+                  view={slot.layer_info}
+                  vocabulary={doc.layer_info_vocabulary}
+                  onSaved={layerInfoSaved}
+                />
                 <form
                   className="card pad rule-form"
                   data-testid="slot-form"
@@ -335,6 +356,7 @@ export default function SlotRulesPage() {
                   </Field>
                   <button className="btn warm" type="submit" disabled={busy} data-testid="save-rules">{busy ? "Saving…" : "Save this slot"}</button>
                 </form>
+                </div>
               ) : null}
             </div>
           )}

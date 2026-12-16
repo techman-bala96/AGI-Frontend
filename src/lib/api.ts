@@ -933,6 +933,7 @@ export type SlotRuleView = {
   read_from: string;
   effective: SlotRuleValues;
   field_sources: Record<string, string>;
+  layer_info?: LayerInfoView;
 };
 
 export type SlotRuleFile = {
@@ -959,6 +960,7 @@ export type SlotRulesDocument = {
     pose_types: string[];
     treatments: string[];
   };
+  layer_info_vocabulary?: LayerInfoVocabulary;
   extra_subject_tags: string[];
   files: SlotRuleFile[];
   problems: string[];
@@ -1059,4 +1061,62 @@ export async function listRenderJobs(albumId: number) {
   return r.json() as Promise<
     Array<{ id: number; status: string; error_message?: string | null; output_pdf_url?: string | null }>
   >;
+}
+
+export type LayerInfoError = { field: string; message: string };
+export type LayerInfoRule = {
+  text: string;
+  none: boolean;
+  people: Array<{ role: string; relation: string | null }>;
+  objects: string[];
+  count: { min: number; max: number | null } | null;
+};
+export type LayerInfo = {
+  has_info: boolean;
+  base_name: string;
+  info_text: string | null;
+  placing: string | null;
+  rule: LayerInfoRule | null;
+  edit: { text: string; preset: string } | null;
+  canonical: string | null;
+  fields?: { placing: string | null; rule: string | null; edit: string | null };
+  errors: LayerInfoError[];
+  valid: boolean;
+  edited_at?: string;
+};
+export type LayerInfoView = {
+  psd: LayerInfo;
+  template_override: LayerInfo | null;
+  album_override: LayerInfo | null;
+  effective: LayerInfo;
+  source: "psd" | "template" | "album" | "none";
+};
+export type LayerInfoVocabulary = { roles: Array<{ key: string; label: string }>; edits: string[]; format: string };
+
+export class LayerInfoInvalid extends Error {
+  errors: LayerInfoError[];
+  constructor(errors: LayerInfoError[]) {
+    super(errors.map((e) => e.message).join(" "));
+    this.errors = errors;
+  }
+}
+
+/** Admin: change placing / rule / edit for one template slot. Applies to every album made from the set. */
+export async function saveSlotLayerInfo(
+  setId: number,
+  fileId: number,
+  slotName: string,
+  body: { placing?: string | null; rule?: string | null; edit?: string | null; reset?: boolean }
+): Promise<{ slot_name: string; version: number; layer_info: LayerInfoView }> {
+  const r = await fetch(
+    `${API_BASE}/admin/template-sets/${setId}/templates/${fileId}/slots/${encodeURIComponent(slotName)}/layer-info`,
+    { method: "PUT", headers: { "Content-Type": "application/json", ...authHeaders() }, body: JSON.stringify(body) }
+  );
+  if (r.status === 422) {
+    const data = await r.json().catch(() => null);
+    const errors = data?.detail?.errors;
+    if (Array.isArray(errors)) throw new LayerInfoInvalid(errors);
+  }
+  if (!r.ok) await readError(r);
+  return r.json();
 }
