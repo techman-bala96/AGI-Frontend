@@ -930,6 +930,8 @@ export type SlotRuleValues = {
 export type SlotRuleView = {
   slot_name: string;
   highlight: { x_pct: number; y_pct: number; w_pct: number; h_pct: number };
+  /** Visible part of the slot (own shape minus layers drawn above it), SVG path in canvas percent. */
+  visible?: { path: string; stack: number; hidden: boolean };
   read_from: string;
   effective: SlotRuleValues;
   field_sources: Record<string, string>;

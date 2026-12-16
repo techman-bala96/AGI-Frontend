@@ -240,15 +240,46 @@ export default function SlotRulesPage() {
               <div>
                 <div className="rule-sheet" data-testid="rule-sheet" style={{ aspectRatio: aspect }}>
                   <AuthThumb url={file.thumbnail_url} alt="" className="cover" />
-                  {file.slots.map((item) => {
+                  {file.slots.some((item) => item.visible) ? (
+                    <svg className="rule-hits" viewBox="0 0 100 100" preserveAspectRatio="none">
+                      {[...file.slots]
+                        .filter((item) => !item.visible?.hidden)
+                        .sort((a, b) => (a.visible?.stack ?? 0) - (b.visible?.stack ?? 0))
+                        .map((item) => {
+                          const box = item.highlight;
+                          const brief = needsBriefing(item);
+                          const d = item.visible?.path
+                            || "M" + box.x_pct + " " + box.y_pct + " H" + (box.x_pct + box.w_pct) + " V" + (box.y_pct + box.h_pct) + " H" + box.x_pct + " Z";
+                          return (
+                            <path
+                              key={item.slot_name}
+                              d={d}
+                              fillRule="evenodd"
+                              className={"rule-hit " + (item.slot_name === slotName ? "on" : "") + " " + (brief ? "brief" : "")}
+                              role="button"
+                              tabIndex={0}
+                              aria-label={slotTitle(item.slot_name)}
+                              data-testid="slot-hit"
+                              onClick={() => openSlot(item, file.file_id)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter" || e.key === " ") {
+                                  e.preventDefault();
+                                  openSlot(item, file.file_id);
+                                }
+                              }}
+                            />
+                          );
+                        })}
+                    </svg>
+                  ) : file.slots.map((item) => {
                     const box = item.highlight;
                     const brief = needsBriefing(item);
                     return (
                       <button
                         key={item.slot_name}
                         type="button"
-                        className={`rule-hit ${item.slot_name === slotName ? "on" : ""} ${brief ? "brief" : ""}`}
-                        style={{ left: `${box.x_pct}%`, top: `${box.y_pct}%`, width: `${box.w_pct}%`, height: `${box.h_pct}%` }}
+                        className={"rule-hit " + (item.slot_name === slotName ? "on" : "") + " " + (brief ? "brief" : "")}
+                        style={{ left: box.x_pct + "%", top: box.y_pct + "%", width: box.w_pct + "%", height: box.h_pct + "%" }}
                         aria-label={slotTitle(item.slot_name)}
                         data-testid="slot-hit"
                         onClick={() => openSlot(item, file.file_id)}

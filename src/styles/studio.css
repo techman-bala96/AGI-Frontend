@@ -660,3 +660,17 @@
 .rule-sheet .rule-hit:hover::after,
 .rule-sheet .rule-hit:focus-visible::after{opacity:1;transform:scale(1)}
 @media (prefers-reduced-motion:reduce){.rule-sheet .rule-hit::after{transition:none;transform:none}}
+
+/* Slot rules preview: hit areas follow the visible part of each slot, stacked in PSD order, so the top-most slot takes the hover and the click. */
+.rule-sheet svg.rule-hits{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.rule-sheet svg.rule-hits .rule-hit{fill:transparent;stroke:none;pointer-events:all;cursor:pointer;outline:none;transition:fill .22s ease,stroke .22s ease}
+.rule-sheet svg.rule-hits .rule-hit::after{content:none}
+.rule-sheet svg.rule-hits .rule-hit:hover,
+.rule-sheet svg.rule-hits .rule-hit:focus-visible,
+.rule-sheet svg.rule-hits .rule-hit.on{
+  fill:rgba(246,185,59,.16)!important;
+  stroke:#F6B93B;
+  stroke-width:2px;
+  vector-effect:non-scaling-stroke;
+}
+@media (prefers-reduced-motion:reduce){.rule-sheet svg.rule-hits .rule-hit{transition:none}}
