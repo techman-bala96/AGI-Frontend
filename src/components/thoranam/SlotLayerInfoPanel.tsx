@@ -13,6 +13,7 @@ import {
 const SOURCE_LABEL: Record<string, string> = {
   psd: "from the PSD layer",
   template: "admin edit · all albums",
+  manifest: "from the golden manifest · admin",
   album: "album edit · this album",
   none: "not set",
 };
