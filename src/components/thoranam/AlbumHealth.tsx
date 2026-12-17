@@ -35,7 +35,7 @@ export function AlbumHealth({ albumId, status, sheets, problems = [] }: Props) {
         ? "Auto-fill could not finish this album"
         : `${all.length - filled} windows still need a photo`;
   const lede = all.length === 0
-    ? "Choose a template in Gambits and place the photos. The spreads appear here."
+    ? "Choose a template and place your photos. Your spreads will appear here."
     : complete
       ? "The album is ready for print files. Check each spread once in the review before you render."
       : `Auto-fill placed ${filled} of ${all.length} photos. It leaves a window open rather than place a photo that does not match its brief. Place the rest by hand in the review, spread by spread.`;

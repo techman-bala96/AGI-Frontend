@@ -13,7 +13,8 @@ export function fillSummary(sheets: AlbumSheet[]) {
   const filled = slots.filter((s) => s.image_id);
   const flagged = slots.filter((s) => {
     const f = fillOf(s);
-    return Boolean(s.image_id && f && (f.match === "partial" || f.warning || (f.missing && f.missing.length)));
+    // A note alone (e.g. print resolution) is not a partial match; the note still shows on the slot.
+    return Boolean(s.image_id && f && (f.match === "partial" || (f.missing && f.missing.length)));
   });
   return { total: slots.length, filled: filled.length, empty: slots.length - filled.length, flagged };
 }

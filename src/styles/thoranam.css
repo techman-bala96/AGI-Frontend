@@ -188,7 +188,7 @@ h2.h2{font-family:var(--serif);font-weight:400;font-size:clamp(26px,2.6vw,36px);
 .mix{display:flex;align-items:center;gap:12px;margin-top:14px;font-size:12.5px;color:var(--muted)}
 .mix .bar{flex:1}
 
-/* ===== 04 gambits ===== */
+/* ===== 04 template sets ===== */
 .filters{display:grid;grid-template-columns:auto auto auto auto;gap:12px;align-items:stretch;margin-bottom:24px}
 .fstep{border:1px solid var(--line);border-radius:16px;padding:12px 14px;background:rgba(243,238,230,.02)}
 .fstep .fl{font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-bottom:8px;display:flex;gap:8px;align-items:center}

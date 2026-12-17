@@ -11,7 +11,6 @@ export type StepId =
   // Pages outside the eight steps map onto the step they belong to.
   | "studio"
   | "look"
-  | "gambits"
   | "photo"
   | "template"
   | "video"
@@ -36,7 +35,6 @@ export const FLOW: FlowStep[] = [
 ];
 
 const ALIAS: Partial<Record<StepId, StepId>> = {
-  gambits: "templates",
   look: "events",
   photo: "editor",
   template: "editor",
