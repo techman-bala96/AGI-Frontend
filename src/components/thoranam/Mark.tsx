@@ -33,7 +33,7 @@ export function Lockup({ href = "/dashboard", compact = false }: { href?: string
         <FannedSheets />
       </span>
       <span className="wm">
-        Album Generation
+        Album Generation{" "}
         <br />
         Intelligence
       </span>

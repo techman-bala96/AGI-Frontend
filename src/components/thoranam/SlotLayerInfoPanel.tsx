@@ -9,6 +9,7 @@ import {
   type LayerInfoView,
   type LayerInfoVocabulary,
 } from "@/lib/api";
+import { matchSlotRule } from "@/lib/slotRuleMatch";
 
 const SOURCE_LABEL: Record<string, string> = {
   psd: "from the PSD layer",
@@ -116,11 +117,39 @@ export function SlotLayerInfoPanel({
   const roles = vocabulary?.roles?.length ? vocabulary.roles : FALLBACK_ROLES;
   const edits = vocabulary?.edits?.length ? vocabulary.edits : FALLBACK_EDITS;
   const rule = useMemo(() => ruleString(form.none, form.terms, form.objects, form.min, form.max), [form]);
+  // The slot's own rule (template or PSD), not this album's edit: it decides which
+  // registrations and how many people the slot can take.
+  const baseInfo = view?.template_override?.has_info ? view.template_override : view?.psd?.has_info ? view.psd : effective;
+  const match = useMemo(() => matchSlotRule(baseInfo, registered || []), [baseInfo, registered]);
+  const constrain = Boolean(saver) && match.kind !== "open";
+  const shownRoles = constrain ? roles.filter((r) => match.roles.includes(r.key)) : roles;
   const psdErrors = view?.psd?.errors || [];
   const source = view?.source || "none";
 
-  function addRole(role: string) {
-    setForm((f) => ({ ...f, none: false, terms: [...f.terms, { role, relation: "" }] }));
+  function addRole(role: string, relation = "") {
+    setForm((f) => {
+      const solo = match.kind === "couple" || match.kind === "bride" || match.kind === "groom";
+      if (constrain && solo && f.terms.some((t) => t.role === role)) return f;
+      const next = { ...f, none: false, terms: [...f.terms, { role, relation }] };
+      if (constrain && match.count?.fixed) return { ...next, min: String(match.count.min), max: String(match.count.max ?? match.count.min) };
+      return next;
+    });
+  }
+  function checkAgainstRule(): LayerInfoError[] {
+    if (!constrain) return [];
+    const out: LayerInfoError[] = [];
+    const bad = form.terms.filter((t) => !match.roles.includes(t.role));
+    if (bad.length) out.push({ field: "rule", message: "This is a " + match.title + " slot: " + bad.map((t) => t.role).join(", ") + " cannot be added here." } as LayerInfoError);
+    if (form.objects.length && !match.objects) out.push({ field: "rule", message: "This is a people slot (" + match.title + "): objects/places are not allowed." } as LayerInfoError);
+    if (match.kind === "object" && form.terms.length) out.push({ field: "rule", message: "This is an object/place slot: people are not allowed." } as LayerInfoError);
+    const c = match.count;
+    if (c && form.terms.length) {
+      const lo = Number(form.min || 0);
+      const hi = form.max === "+" || form.max === "" ? null : Number(form.max);
+      if (c.fixed && (lo !== c.min || hi !== (c.max ?? c.min))) out.push({ field: "rule", message: match.title + " takes exactly " + c.min + (c.min === 1 ? " person." : " people.") } as LayerInfoError);
+      if (!c.fixed && (lo < 1 || (c.max != null && hi != null && hi > c.max + 4))) out.push({ field: "rule", message: "Keep the count near the slot rule: " + c.min + (c.max == null ? "+" : "–" + c.max) + " people." } as LayerInfoError);
+    }
+    return out;
   }
   function setRelation(index: number, relation: string) {
     setForm((f) => ({ ...f, terms: f.terms.map((t, i) => (i === index ? { ...t, relation } : t)) }));
@@ -136,6 +165,11 @@ export function SlotLayerInfoPanel({
   }
 
   async function submit(reset = false) {
+    const ruleErrors = reset ? [] : checkAgainstRule();
+    if (ruleErrors.length) {
+      setErrors(ruleErrors);
+      return;
+    }
     setBusy(true);
     setErrors([]);
     setNotice("");
@@ -165,6 +199,20 @@ export function SlotLayerInfoPanel({
       <Value label="Placing" value={effective?.placing} testId="slot-info-placing" />
       <Value label="Rule" value={effective?.rule?.text} testId="slot-info-rule" />
       <Value label="Edit" value={effective?.edit?.text} testId="slot-info-edit" />
+      {registered ? (
+        <div className={"slot-match " + match.kind} data-testid="slot-rule-match" data-kind={match.kind}>
+          <b data-testid="slot-rule-match-title">{match.kind === "open" ? "No slot rule" : match.title}</b>
+          <span>{match.reason}</span>
+          {match.count ? <span className="slot-match-count" data-testid="slot-rule-match-count">{match.count.fixed ? "Exactly " + match.count.min + (match.count.min === 1 ? " person" : " people") : "Suggested " + match.count.min + (match.count.max == null ? "+" : "–" + match.count.max) + " people"}</span> : null}
+          {match.allowed.length ? (
+            <div className="slot-match-list" data-testid="slot-rule-allowed">
+              {match.allowed.map((r) => <span key={r.label + (r.role || r.object || "")} className="src ui">{r.label}{r.object ? " · place" : r.relation ? " · " + r.relation : r.role ? " · " + r.role : ""}</span>)}
+            </div>
+          ) : null}
+          {match.missing ? <span className="slot-match-missing" data-testid="slot-rule-missing">{match.missing}</span> : null}
+          {match.hidden > 0 ? <small>{match.hidden} other registration{match.hidden === 1 ? " is" : "s are"} hidden for this slot.</small> : null}
+        </div>
+      ) : null}
       {effective?.rule && !effective.rule.none ? (
         <div className="slot-info-people" data-testid="slot-info-people">
           {effective.rule.people.map((p, i) => (
@@ -202,15 +250,15 @@ export function SlotLayerInfoPanel({
           </div>
           <div className="rule-field">
             <div className="rule-lab"><span>Rule · who must be in the photo</span></div>
-            {registered?.length ? (
+            {(constrain ? match.allowed : registered || []).length ? (
               <div className="rule-picks" data-testid="slot-info-registered">
-                {registered.map((r) => (
+                {(constrain ? match.allowed : registered || []).map((r) => (
                   <button
                     key={r.label + (r.role || r.object || "")}
                     type="button"
                     onClick={() => r.object
                       ? setForm((f) => ({ ...f, none: false, objects: f.objects.includes(r.object!) ? f.objects : [...f.objects, r.object!] }))
-                      : setForm((f) => ({ ...f, none: false, terms: [...f.terms, { role: r.role || "fam", relation: r.relation || "" }] }))}
+                      : addRole(r.role || "fam", r.relation || "")}
                   >
                     + {r.label}
                   </button>
@@ -218,7 +266,7 @@ export function SlotLayerInfoPanel({
               </div>
             ) : null}
             <div className="rule-picks" data-testid="slot-info-role-chips">
-              {roles.map((role) => (
+              {shownRoles.map((role) => (
                 <button key={role.key} type="button" onClick={() => addRole(role.key)}>+ {role.label}</button>
               ))}
               <button type="button" className={form.none ? "on" : ""} onClick={() => setForm((f) => ({ ...f, none: !f.none, terms: [], objects: [], min: "", max: "" }))}>none</button>
@@ -236,16 +284,20 @@ export function SlotLayerInfoPanel({
                 <button type="button" className="btn" onClick={() => setForm((f) => ({ ...f, objects: f.objects.filter((o) => o !== label) }))}>×</button>
               </div>
             ))}
+            {constrain && !match.objects ? null : (
             <div className="add-tag">
               <input aria-label="Object or place" value={objDraft} placeholder="object / place, e.g. marriage building" onChange={(e) => setObjDraft(e.target.value)} />
               <button type="button" className="btn" onClick={addObject}>Add obj</button>
             </div>
-            <div className="slot-info-count">
+            )}
+            {constrain && match.kind === "object" ? null : (
+            <div className="slot-info-count" data-testid="slot-info-count">
               <span>People</span>
-              <input aria-label="Minimum people" inputMode="numeric" value={form.min} placeholder="min" disabled={form.none} onChange={(e) => setForm((f) => ({ ...f, min: e.target.value.replace(/[^0-9]/g, "") }))} />
+              <input aria-label="Minimum people" inputMode="numeric" value={form.min} placeholder="min" disabled={form.none || (constrain && Boolean(match.count?.fixed))} onChange={(e) => setForm((f) => ({ ...f, min: e.target.value.replace(/[^0-9]/g, "") }))} />
               <span>to</span>
-              <input aria-label="Maximum people" value={form.max} placeholder="max or +" disabled={form.none} onChange={(e) => setForm((f) => ({ ...f, max: e.target.value.replace(/[^0-9+]/g, "") }))} />
+              <input aria-label="Maximum people" value={form.max} placeholder="max or +" disabled={form.none || (constrain && Boolean(match.count?.fixed))} onChange={(e) => setForm((f) => ({ ...f, max: e.target.value.replace(/[^0-9+]/g, "") }))} />
             </div>
+            )}
             <p className="slot-info-layer" data-testid="slot-info-rule-preview">rule: {rule || "—"}</p>
             {byField("rule").map((e, i) => <p key={i} className="slot-info-error" data-testid="slot-info-rule-error">{e.message}</p>)}
           </div>

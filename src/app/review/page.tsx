@@ -3,10 +3,11 @@
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { FlowShell } from "@/components/thoranam/FlowShell";
-import { AuthThumb } from "@/components/thoranam/FileReport";
+import { AlbumSheetView } from "@/components/thoranam/AlbumSheetView";
 import {
   getAlbum,
   getSetSlotLayout,
+  listAlbumImages,
   listAlbumSheets,
   setBackgroundConfig,
   triggerRender,
@@ -38,6 +39,7 @@ function ReviewInner() {
   const [sheets, setSheets] = useState<AlbumSheet[]>([]);
   const [color, setColor] = useState<string | null>("#E5E7EB");
   const [index, setIndex] = useState(0);
+  const [images, setImages] = useState<Array<{ id: number; preview_url?: string | null }>>([]);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
 
@@ -48,10 +50,12 @@ function ReviewInner() {
         const album = await getAlbum(Number(albumId));
         const saved = album.background_config?.global_default_hex;
         if (typeof saved === "string") setColor(saved || null);
-        const [s, layout] = await Promise.all([
+        const [s, layout, imgs] = await Promise.all([
           listAlbumSheets(Number(albumId)),
           album.template_set_id ? getSetSlotLayout(album.template_set_id) : Promise.resolve(null),
+          listAlbumImages(Number(albumId)).catch(() => []),
         ]);
+        setImages(imgs);
         setSheets([...s].sort((a, b) => a.order - b.order));
         setDoc(layout);
       } catch (e) {
@@ -64,7 +68,6 @@ function ReviewInner() {
   const file = files[index] || null;
   const sum = fillSummary(sheets);
   const rgb = color ? hexToRgb(color) : [255, 255, 255];
-  const aspect = file?.canvas?.width && file.canvas.height ? `${file.canvas.width} / ${file.canvas.height}` : "28 / 15";
 
   async function exportAlbum() {
     if (!albumId) return;
@@ -109,22 +112,7 @@ function ReviewInner() {
             ))}
           </div>
           {file ? (
-            <div className="rule-sheet" data-testid="review-sheet" style={{ aspectRatio: aspect }}>
-              <AuthThumb url={file.thumbnail_url} alt="" className="cover" />
-              {color ? (
-                <svg className="c-tint" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-                  <defs>
-                    <mask id={"tint-mask-" + file.file_id} maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100">
-                      <rect width="100" height="100" fill="#fff" />
-                      {file.slots.filter((s) => !s.visible?.hidden).map((s) => (
-                        <path key={s.slot_name} d={s.visible?.path || ""} fill="#000" fillRule="evenodd" />
-                      ))}
-                    </mask>
-                  </defs>
-                  <rect width="100" height="100" fill={color} mask={"url(#tint-mask-" + file.file_id + ")"} />
-                </svg>
-              ) : null}
-            </div>
+            <AlbumSheetView file={file} sheet={sheets[index]} images={images} color={color} testId="review-sheet" />
           ) : <div className="c-note">Choose a template set in step 3 to review it here.</div>}
         </div>
         <aside className="c-grid" style={{ gap: 16 }}>
@@ -160,10 +148,15 @@ function ReviewInner() {
               </div>
             </div>
           </section>
+          <section className="c-card" data-testid="review-edit">
+            <h2>Photo editing</h2>
+            <p className="sub">Move, zoom, rotate, flip, light, colour, presets and detail for any slot. The template stays fixed.</p>
+            <a className="c-btn" href={"/editor?albumId=" + albumId}>Open the photo editor</a>
+          </section>
           <section className="c-card">
             <h2>Flagged slots</h2>
             {sum.flagged.length ? (
-              <ul className="c-list">
+              <ul className="c-list flag-list">
                 {sum.flagged.map((s) => (
                   <li key={s.id}><span className="grow">{s.slot_id_in_layout}</span><small>{fillOf(s)?.warning || "Partial match"}</small></li>
                 ))}

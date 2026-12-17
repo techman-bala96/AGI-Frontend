@@ -228,7 +228,7 @@ input[type=checkbox]{accent-color:var(--brand)}
   .c-foot .c-btn{width:100%;overflow:hidden;text-overflow:ellipsis}
   .c-foot > span:empty{display:none}
   .c-foot .lbl-long{display:none}
-  .c-foot .lbl-short{display:inline}
+  .c-foot .c-btn .lbl-short{display:inline}
 }
 .c-foot .lbl-short{display:none}
 
@@ -354,3 +354,46 @@ input[type=checkbox]{accent-color:var(--brand)}
   select{min-height:44px}
   .tc-num input,.tc-num select{height:44px}
 }
+
+/* generated album sheets: template, template colour and photos in their real slot shapes */
+.album-sheet{position:relative;overflow:hidden}
+.album-sheet .album-photos{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.album-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:16px}
+.album-fig{margin:0;display:grid;gap:8px}
+.album-fig figcaption{font-size:12.5px;color:var(--muted);font-weight:600}
+@media (max-width:900px){.album-grid{grid-template-columns:minmax(0,1fr)}}
+
+/* Photo editor top bar: tools scroll inside their own strip, Save is pinned on the right and always in view. */
+.ps-bar-tools{display:flex;align-items:center;gap:4px;flex:1 1 auto;min-width:0}
+.ps-bar .ps-save{flex:none;margin-left:auto}
+@media (max-width:900px){
+  .ps-bar{overflow:visible;gap:6px}
+  .ps-bar-tools{overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;mask-image:linear-gradient(90deg,#000 calc(100% - 18px),transparent)}
+  .ps-bar-tools::-webkit-scrollbar{display:none}
+  .ps-bar .c-btn.sm.ps-save{min-width:72px;padding:0 16px;box-shadow:var(--shadow-2, 0 6px 16px -8px rgba(0,0,0,.35))}
+}
+
+/* Template colour inside the photo editor */
+.ps-tint-row{display:flex;flex-wrap:wrap;gap:8px}
+.ps-tint-sw{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);box-shadow:inset 0 0 0 1px rgba(23,21,43,.08);cursor:pointer;transition:transform .2s var(--spring),box-shadow .2s;position:relative;overflow:hidden}
+.ps-tint-sw.on{box-shadow:0 0 0 2px var(--brand)}
+.ps-tint-sw:active{transform:scale(.94)}
+.ps-tint-sw.pick{background:conic-gradient(#f87171,#fbbf24,#34d399,#60a5fa,#a78bfa,#f472b6,#f87171)}
+.ps-tint-sw.pick input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.ps-tint-note{margin:8px 0 0;font-size:12px;color:var(--muted)}
+
+/* Slot rule match: why these registrations are offered for this slot */
+.slot-match{display:grid;gap:6px;margin:10px 0 4px;padding:12px 14px;border-radius:14px;background:var(--brand-soft, #eef2ff);border:1px solid rgba(67,56,202,.18);font-size:13px;line-height:1.45}
+.slot-match b{font-size:14px}
+.slot-match.open{background:var(--surface);border-color:var(--line)}
+.slot-match.object{background:#fdf6ec;border-color:rgba(180,120,40,.25)}
+.slot-match-list{display:flex;flex-wrap:wrap;gap:6px}
+.slot-match-count{font-weight:600}
+.slot-match-missing{color:#b45309;font-weight:600}
+.slot-match small{color:var(--muted)}
+
+/* flagged slots: slot name and reason side by side */
+.flag-list li{display:grid;grid-template-columns:minmax(150px,220px) minmax(0,1fr);gap:12px;align-items:start}
+.flag-list li .grow{font-weight:600;word-break:break-word}
+.flag-list li small{line-height:1.45}
+@media (max-width:900px){.flag-list li{grid-template-columns:minmax(0,1fr);gap:4px}}

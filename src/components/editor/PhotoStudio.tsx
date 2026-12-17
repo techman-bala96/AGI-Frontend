@@ -1,11 +1,18 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { listAlbumImages, listAlbumSheets, mediaUrl, updateSlotAssignment, type AlbumSheet, type AlbumSlot } from "@/lib/api";
+import { getAlbum, listAlbumImages, listAlbumSheets, mediaUrl, setBackgroundConfig, updateSlotAssignment, type AlbumSheet, type AlbumSlot } from "@/lib/api";
 import { FIT, GROUPS, PRESETS, ZERO_ADJUST, filterParts, type Adjust, type Transform } from "./photoAdjust";
 
 type Img = { id: number; preview_url?: string; filename?: string };
 type State = { adjust: Adjust; transform: Transform; imageId: number | null };
+const TEMPLATE_COLOURS = [
+  { label: "Plain", hex: "" },
+  { label: "Mild grey", hex: "#E5E7EB" },
+  { label: "Soft ivory", hex: "#F5F0E6" },
+  { label: "Warm sand", hex: "#E9DCC9" },
+  { label: "Charcoal", hex: "#3A3A3C" },
+];
 const BLENDS = ["normal", "multiply", "screen", "overlay", "soft-light", "luminosity"];
 
 function canvasOf(sheet: AlbumSheet | undefined) {
@@ -30,6 +37,7 @@ export function PhotoStudio({ albumId }: { albumId: string | null }) {
   const [swap, setSwap] = useState(false);
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const [tint, setTint] = useState<string>("");
   const [mtab, setMtab] = useState<"" | "slots" | "looks" | "adjust" | "crop" | "photos">("");
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const pinchRef = useRef<{ d: number; scale: number } | null>(null);
@@ -46,6 +54,21 @@ export function PhotoStudio({ albumId }: { albumId: string | null }) {
     setSlotId((cur) => cur ?? sorted.flatMap((x) => x.slots).find((x) => x.image_id)?.id ?? sorted[0]?.slots[0]?.id ?? null);
   }, [albumId]);
   useEffect(() => { load().catch(() => setNotice("Could not load the album.")); }, [load]);
+  useEffect(() => {
+    if (!albumId) return;
+    getAlbum(Number(albumId)).then((a) => { const h = a.background_config?.global_default_hex; setTint(typeof h === "string" ? h : ""); }).catch(() => undefined);
+  }, [albumId]);
+  async function saveTint(hex: string) {
+    setTint(hex);
+    if (!albumId) return;
+    const rgb = hex ? [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(",") : "";
+    try {
+      await setBackgroundConfig(Number(albumId), { global_default_hex: hex, global_default_rgb: rgb });
+      setNotice(hex ? "Template colour " + hex + " saved for the whole album." : "Template back to its plain colour.");
+    } catch {
+      setNotice("Could not save the template colour.");
+    }
+  }
   useEffect(() => {
     if (!notice) return;
     const t = window.setTimeout(() => setNotice(""), 2600);
@@ -270,6 +293,7 @@ export function PhotoStudio({ albumId }: { albumId: string | null }) {
       </aside>
       <section className="ps-center">
         <div className="ps-bar">
+          <div className="ps-bar-tools" data-testid="ps-bar-tools">
           <button className="c-btn sm ghost ic-btn" type="button" onClick={undo} disabled={!past.length} title="Undo (Ctrl+Z)" aria-label="Undo">{I.undo}</button>
           <button className="c-btn sm ghost ic-btn" type="button" onClick={redo} disabled={!future.length} title="Redo (Ctrl+Shift+Z)" aria-label="Redo">{I.redo}</button>
           <button className={"c-btn sm ic-btn " + (before ? "solid" : "ghost")} type="button" onClick={() => setBefore((b) => !b)} title="Before / after (\\)" aria-label="Before / After" aria-pressed={before}>{I.compare}</button>
@@ -278,8 +302,8 @@ export function PhotoStudio({ albumId }: { albumId: string | null }) {
           <span className="tc-sep desk" />
           <button className="c-btn sm ghost" type="button" onClick={() => commit({ adjust: ZERO_ADJUST })} title="Reset all adjustments">Reset</button>
           <button className="c-btn sm ghost" type="button" onClick={() => commit({ transform: FIT })} title="Reset position, zoom and rotation">Fit</button>
-          <span className="grow" />
-          <button className="c-btn sm solid" type="button" disabled={busy || !cur} onClick={() => void save()}>{busy ? "Saving…" : "Save"}</button>
+          </div>
+          <button className="c-btn sm solid ps-save" type="button" data-testid="ps-save" disabled={busy || !cur} onClick={() => void save()}>{busy ? "Saving…" : "Save"}</button>
         </div>
         <div className="ps-stage">
           <div
@@ -326,6 +350,18 @@ export function PhotoStudio({ albumId }: { albumId: string | null }) {
       </section>
       <aside className="ps-side" aria-label="Adjustments">
         {sheetHead("Adjust")}
+        <section className="tc-panel ps-tint" data-testid="editor-template-colour">
+          <h3>Template colour <small>whole album</small></h3>
+          <div className="ps-tint-row">
+            {TEMPLATE_COLOURS.map((c) => (
+              <button key={c.label} type="button" className={"ps-tint-sw" + (tint.toUpperCase() === c.hex ? " on" : "")} aria-label={"Template colour " + c.label} title={c.label} aria-pressed={tint.toUpperCase() === c.hex} onClick={() => void saveTint(c.hex)} style={{ background: c.hex || "linear-gradient(135deg,#fff 45%,#d6d3cd 45%,#d6d3cd 55%,#fff 55%)" }} />
+            ))}
+            <label className="ps-tint-sw pick" title="Custom RGB">
+              <input type="color" value={tint || "#FFFFFF"} onChange={(e) => void saveTint(e.target.value.toUpperCase())} aria-label="Custom template colour" />
+            </label>
+          </div>
+          <p className="ps-tint-note">{tint ? tint.toUpperCase() : "Plain original"} · shown on every sheet in Review and the print PDF. Photos keep their own colour.</p>
+        </section>
         <section className="tc-panel presets">
           <h3>Presets</h3>
           <div className="tc-row" style={{ margin: 0 }}>{presetChips}</div>

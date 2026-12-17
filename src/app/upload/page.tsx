@@ -37,19 +37,24 @@ function UploadInner() {
   async function onFiles(list: FileList | null) {
     if (!albumId || !list?.length) return;
     setError("");
-    for (const file of Array.from(list)) {
-      try {
-        const done = await uploadChunked(Number(albumId), file, "photo", (ratio) => {
-          setProgress((p) => ({ ...p, [file.name]: ratio }));
-        });
-        await registerUploadedImage(Number(albumId), { filename: file.name, s3_key: done.key });
-      } catch (e) {
-        const raw = e instanceof Error ? e.message : "";
-        setError(/failed to fetch|network|aborted/i.test(raw)
-          ? "The studio could not reach the server. Check the connection and try again."
-          : raw || `Could not upload ${file.name}`);
+    // Up to four photos go up at once; each is analysed on the server as it lands.
+    const queue = Array.from(list);
+    const worker = async () => {
+      for (let file = queue.shift(); file; file = queue.shift()) {
+        try {
+          const done = await uploadChunked(Number(albumId), file, "photo", (ratio) => {
+            setProgress((p) => ({ ...p, [file!.name]: ratio }));
+          });
+          await registerUploadedImage(Number(albumId), { filename: file.name, s3_key: done.key });
+        } catch (e) {
+          const raw = e instanceof Error ? e.message : "";
+          setError(/failed to fetch|network|aborted/i.test(raw)
+            ? "The studio could not reach the server. Check the connection and try again."
+            : raw || `Could not upload ${file.name}`);
+        }
       }
-    }
+    };
+    await Promise.all(Array.from({ length: Math.min(4, queue.length) }, worker));
     await refresh();
   }
 

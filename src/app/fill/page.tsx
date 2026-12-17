@@ -3,13 +3,17 @@
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { FlowShell } from "@/components/thoranam/FlowShell";
-import { listAlbumImages, listAlbumSheets, triggerAutoFill, type AlbumSheet } from "@/lib/api";
+import { getAlbum, getSetSlotLayout, listAlbumImages, listAlbumSheets, triggerAutoFill, type AlbumSheet, type SlotRulesDocument } from "@/lib/api";
+import { AlbumSheetView } from "@/components/thoranam/AlbumSheetView";
 import { fillOf, fillSummary } from "@/lib/albumFill";
 
 function FillInner() {
   const albumId = useSearchParams().get("albumId");
   const [sheets, setSheets] = useState<AlbumSheet[]>([]);
   const [photos, setPhotos] = useState(0);
+  const [images, setImages] = useState<Array<{ id: number; preview_url?: string | null }>>([]);
+  const [doc, setDoc] = useState<SlotRulesDocument | null>(null);
+  const [color, setColor] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState("");
 
@@ -18,6 +22,18 @@ function FillInner() {
     const [s, imgs] = await Promise.all([listAlbumSheets(Number(albumId)), listAlbumImages(Number(albumId)).catch(() => [])]);
     setSheets([...s].sort((a, b) => a.order - b.order));
     setPhotos(imgs.length);
+    setImages(imgs);
+  }, [albumId]);
+
+  useEffect(() => {
+    if (!albumId) return;
+    getAlbum(Number(albumId))
+      .then(async (album) => {
+        const saved = album.background_config?.global_default_hex;
+        setColor(typeof saved === "string" && saved ? saved : null);
+        if (album.template_set_id) setDoc(await getSetSlotLayout(album.template_set_id));
+      })
+      .catch(() => undefined);
   }, [albumId]);
 
   useEffect(() => {
@@ -44,6 +60,8 @@ function FillInner() {
   }
 
   const sum = fillSummary(sheets);
+  const files = (doc?.files || []).filter((f) => f.slots.length);
+  const unique = new Set(sheets.flatMap((s) => s.slots).map((s) => s.image_id).filter(Boolean)).size;
 
   return (
     <FlowShell
@@ -60,16 +78,31 @@ function FillInner() {
         <div className="c-card c-stat"><b>{sum.filled}</b><small>Filled</small></div>
         <div className="c-card c-stat"><b>{sum.flagged.length}</b><small>Partial match</small></div>
       </div>
+      {sum.filled ? (
+        <p className="c-muted" data-testid="fill-summary" style={{ margin: "-8px 0 16px", fontSize: 13.5 }}>
+          {sum.filled} of {sum.total} slots filled · {sum.empty} empty · {unique} different photos, none used twice
+        </p>
+      ) : null}
       <div className="c-actions" style={{ marginBottom: 20 }}>
         <button className="c-btn solid" type="button" disabled={running || !albumId || photos === 0} onClick={() => void run()} data-testid="run-fill">
           {running ? "Filling…" : sum.filled ? "Fill again" : "Fill the album"}
         </button>
       </div>
+      {sum.filled && files.length ? (
+        <section className="album-grid" data-testid="fill-sheets" style={{ marginBottom: 20 }}>
+          {files.map((f, i) => (
+            <figure key={f.file_id} className="album-fig">
+              <AlbumSheetView file={f} sheet={sheets[i]} images={images} color={color} testId={"fill-sheet-" + (i + 1)} />
+              <figcaption>Sheet {i + 1} · {(sheets[i]?.slots || []).filter((s) => s.image_id).length} of {(sheets[i]?.slots || []).length} filled</figcaption>
+            </figure>
+          ))}
+        </section>
+      ) : null}
       {sum.flagged.length ? (
         <section className="c-card">
           <h2>Flagged slots</h2>
           <p className="sub">Placed with the closest photo. Check them in Edit.</p>
-          <ul className="c-list">
+          <ul className="c-list flag-list">
             {sum.flagged.map((s) => {
               const f = fillOf(s);
               return (
