@@ -14,7 +14,9 @@ import {
   type AlbumSheet,
   type SlotRulesDocument,
 } from "@/lib/api";
-import { fillOf, fillSummary } from "@/lib/albumFill";
+import { fillSummary } from "@/lib/albumFill";
+import { albumChecks } from "@/lib/albumChecks";
+import { OptionalChecks } from "@/components/thoranam/OptionalChecks";
 
 const PRESETS = [
   { id: "plain", label: "Plain original", hex: null as string | null },
@@ -98,10 +100,10 @@ function ReviewInner() {
       step="review"
       albumId={albumId}
       headline="Review & export"
-      lede="Templates start plain. Choose the template colour, check flagged slots, then export."
+      lede="Templates start plain. Choose the template colour, look over each spread, then export."
       onNext={exportAlbum}
       nextLabel="Export album"
-      meta={`${sum.filled} of ${sum.total} slots filled · ${sum.flagged.length} flagged`}
+      meta={sum.total ? sum.filled + " of " + sum.total + " windows filled · " + (sum.empty ? sum.empty + " still empty" : "Ready to export") : ""}
     >
       {error ? <div className="c-note err" style={{ marginBottom: 16 }}>{error}</div> : null}
       <div className="c-split">
@@ -153,16 +155,7 @@ function ReviewInner() {
             <p className="sub">Move, zoom, rotate, flip, light, colour, presets and detail for any slot. The template stays fixed.</p>
             <a className="c-btn" href={"/editor?albumId=" + albumId}>Open the photo editor</a>
           </section>
-          <section className="c-card">
-            <h2>Flagged slots</h2>
-            {sum.flagged.length ? (
-              <ul className="c-list flag-list">
-                {sum.flagged.map((s) => (
-                  <li key={s.id}><span className="grow">{s.slot_id_in_layout}</span><small>{fillOf(s)?.warning || "Partial match"}</small></li>
-                ))}
-              </ul>
-            ) : <p className="sub" style={{ margin: 0 }}>{sum.filled ? "No flagged slots." : "Nothing filled yet."}</p>}
-          </section>
+          <OptionalChecks checks={albumChecks(sheets)} albumId={albumId} />
         </aside>
       </div>
     </FlowShell>

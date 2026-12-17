@@ -5,7 +5,9 @@ import { useSearchParams } from "next/navigation";
 import { FlowShell } from "@/components/thoranam/FlowShell";
 import { getAlbum, getSetSlotLayout, listAlbumImages, listAlbumSheets, triggerAutoFill, type AlbumSheet, type SlotRulesDocument } from "@/lib/api";
 import { AlbumSheetView } from "@/components/thoranam/AlbumSheetView";
-import { fillOf, fillSummary } from "@/lib/albumFill";
+import { fillSummary } from "@/lib/albumFill";
+import { albumChecks } from "@/lib/albumChecks";
+import { OptionalChecks } from "@/components/thoranam/OptionalChecks";
 
 function FillInner() {
   const albumId = useSearchParams().get("albumId");
@@ -62,25 +64,28 @@ function FillInner() {
   const sum = fillSummary(sheets);
   const files = (doc?.files || []).filter((f) => f.slots.length);
   const unique = new Set(sheets.flatMap((s) => s.slots).map((s) => s.image_id).filter(Boolean)).size;
+  const checks = albumChecks(sheets);
+  const spreadsReady = sheets.filter((s) => s.slots.length && s.slots.every((x) => x.image_id)).length;
 
   return (
     <FlowShell
       step="fill"
       albumId={albumId}
       headline="Rule-based fill"
-      lede="Each slot gets the best photo for its placing and rule. A photo is used once. When nothing fits fully, the closest photo is placed and flagged."
-      meta={`${sum.filled} of ${sum.total} slots filled · ${sum.flagged.length} flagged`}
+      lede="Each window is filled with its best match. Click any spread or continue to Edit to swap or adjust photos."
+      meta={sum.total ? sum.filled + " of " + sum.total + " windows filled · " + (sum.empty ? sum.empty + " still empty" : "Ready to edit") : ""}
     >
       {error ? <div className="c-note err" style={{ marginBottom: 16 }}>{error}</div> : null}
-      <div className="c-grid four" style={{ marginBottom: 20 }}>
+      <div className="c-grid three fill-stats" style={{ marginBottom: 20 }}>
         <div className="c-card c-stat"><b>{photos}</b><small>Photos uploaded</small></div>
-        <div className="c-card c-stat"><b>{sum.total}</b><small>Slots</small></div>
-        <div className="c-card c-stat"><b>{sum.filled}</b><small>Filled</small></div>
-        <div className="c-card c-stat"><b>{sum.flagged.length}</b><small>Partial match</small></div>
+        <div className="c-card c-stat"><b>{sum.filled} <span className="c-stat-of">/ {sum.total}</span></b><small>Windows filled</small></div>
+        <div className="c-card c-stat"><b>{spreadsReady}</b><small>Spreads ready</small></div>
       </div>
       {sum.filled ? (
-        <p className="c-muted" data-testid="fill-summary" style={{ margin: "-8px 0 16px", fontSize: 13.5 }}>
-          {sum.filled} of {sum.total} slots filled · {sum.empty} empty · {unique} different photos, none used twice
+        <p className={"fill-status" + (sum.empty ? " warn" : "")} data-testid="fill-summary">
+          {sum.empty
+            ? sum.empty + (sum.empty === 1 ? " window still needs" : " windows still need") + " a photo. Open Edit to place one."
+            : "All " + sum.total + " windows are filled with " + unique + " different photos."}
         </p>
       ) : null}
       <div className="c-actions" style={{ marginBottom: 20 }}>
@@ -92,29 +97,15 @@ function FillInner() {
         <section className="album-grid" data-testid="fill-sheets" style={{ marginBottom: 20 }}>
           {files.map((f, i) => (
             <figure key={f.file_id} className="album-fig">
-              <AlbumSheetView file={f} sheet={sheets[i]} images={images} color={color} testId={"fill-sheet-" + (i + 1)} />
+              <a className="spread-link" href={"/editor?albumId=" + albumId} aria-label={"Edit sheet " + (i + 1)}>
+                <AlbumSheetView file={f} sheet={sheets[i]} images={images} color={color} testId={"fill-sheet-" + (i + 1)} />
+              </a>
               <figcaption>Sheet {i + 1} · {(sheets[i]?.slots || []).filter((s) => s.image_id).length} of {(sheets[i]?.slots || []).length} filled</figcaption>
             </figure>
           ))}
         </section>
       ) : null}
-      {sum.flagged.length ? (
-        <section className="c-card">
-          <h2>Flagged slots</h2>
-          <p className="sub">Placed with the closest photo. Check them in Edit.</p>
-          <ul className="c-list flag-list">
-            {sum.flagged.map((s) => {
-              const f = fillOf(s);
-              return (
-                <li key={s.id}>
-                  <span className="grow">{s.slot_id_in_layout}</span>
-                  <small>{f?.warning || (f?.missing || []).join(", ") || "Partial match"}</small>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      ) : null}
+      {sum.filled ? <OptionalChecks checks={checks} albumId={albumId} /> : null}
     </FlowShell>
   );
 }

@@ -413,3 +413,28 @@ input[type=checkbox]{accent-color:var(--brand)}
 .flag-list li .grow{font-weight:600;word-break:break-word}
 .flag-list li small{line-height:1.45}
 @media (max-width:900px){.flag-list li{grid-template-columns:minmax(0,1fr);gap:4px}}
+
+/* ===== Fill & Review: calm summary, clickable spreads, optional checks ===== */
+.c-grid.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+.c-stat .c-stat-of{font-size:.6em;color:var(--muted);-webkit-text-fill-color:var(--muted)}
+.fill-status{margin:-6px 0 16px;font-size:13.5px;color:var(--leaf);font-weight:550}
+.fill-status.warn{color:var(--champagne-ink)}
+.spread-link{display:block;border-radius:12px;cursor:pointer;transition:transform .3s var(--spring),box-shadow .3s var(--spring)}
+.spread-link:hover{transform:translateY(-2px);box-shadow:var(--shadow-2)}
+.spread-link:focus-visible{outline:2px solid var(--brand);outline-offset:3px}
+.opt-checks{padding:0;overflow:hidden}
+.opt-checks-toggle{display:flex;align-items:center;justify-content:space-between;gap:14px;width:100%;min-height:56px;padding:14px 18px;border:0;background:transparent;text-align:left;cursor:pointer;color:var(--paper)}
+.opt-checks-toggle span{display:grid;gap:3px}
+.opt-checks-toggle b{font-size:14.5px;font-weight:650}
+.opt-checks-toggle small{color:var(--muted);font-size:12.5px}
+.opt-checks-toggle i{font-style:normal;font-size:20px;line-height:1;color:var(--muted);transition:transform .25s var(--spring)}
+.opt-checks-toggle i.open{transform:rotate(180deg)}
+.opt-checks-list{list-style:none;margin:0;padding:4px 18px 14px;border-top:1px solid var(--line)}
+.opt-checks-list li{display:grid;grid-template-columns:minmax(140px,200px) minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 0;font-size:13px}
+.opt-checks-list li + li{border-top:1px solid var(--line)}
+.opt-checks-label{font-weight:600}
+.opt-checks-tip{color:var(--muted);line-height:1.45}
+.opt-checks-list li.empty .opt-checks-tip{color:var(--champagne-ink)}
+.opt-checks-go{font-weight:600;color:var(--brand);white-space:nowrap;min-height:32px;display:inline-flex;align-items:center}
+@media (max-width:700px){.opt-checks-list li{grid-template-columns:minmax(0,1fr) auto;gap:4px 12px}.opt-checks-tip{grid-column:1 / -1}}
+@media (max-width:560px){.fill-stats{grid-template-columns:repeat(3,minmax(0,1fr))!important}.fill-stats .c-stat b{font-size:24px}.fill-stats .c-stat{padding:12px}}
