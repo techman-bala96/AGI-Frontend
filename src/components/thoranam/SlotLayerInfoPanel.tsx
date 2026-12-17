@@ -76,6 +76,8 @@ export function SlotLayerInfoPanel({
   view,
   vocabulary,
   onSaved,
+  saver,
+  registered,
 }: {
   setId: number;
   fileId: number;
@@ -83,6 +85,10 @@ export function SlotLayerInfoPanel({
   view: LayerInfoView | undefined;
   vocabulary?: LayerInfoVocabulary;
   onSaved: (next: LayerInfoView) => void;
+  /** Album flow: save for this album only instead of the template. */
+  saver?: (body: { placing?: string | null; rule?: string | null; edit?: string | null; reset?: boolean }) => Promise<LayerInfoView>;
+  /** Registered people and objects/places, offered as one-click picks for the rule. */
+  registered?: Array<{ label: string; role?: string; relation?: string; object?: string }>;
 }) {
   const effective = view?.effective || null;
   const [editing, setEditing] = useState(false);
@@ -134,15 +140,11 @@ export function SlotLayerInfoPanel({
     setErrors([]);
     setNotice("");
     try {
-      const out = await saveSlotLayerInfo(
-        setId,
-        fileId,
-        slotName,
-        reset ? { reset: true } : { placing: form.placing, rule, edit: form.edit }
-      );
-      onSaved(out.layer_info);
+      const body = reset ? { reset: true } : { placing: form.placing, rule, edit: form.edit };
+      const next = saver ? await saver(body) : (await saveSlotLayerInfo(setId, fileId, slotName, body)).layer_info;
+      onSaved(next);
       setEditing(false);
-      setNotice(reset ? "Back to the PSD value." : "Saved. Every album made from this set uses it.");
+      setNotice(reset ? "Back to the template value." : saver ? "Saved for this album." : "Saved for every album made from this set.");
     } catch (e) {
       if (e instanceof LayerInfoInvalid) setErrors(e.errors);
       else setErrors([{ field: "info", message: e instanceof Error ? e.message : "Could not save" }]);
@@ -189,7 +191,7 @@ export function SlotLayerInfoPanel({
       {!editing ? (
         <div className="admin-actions" style={{ marginTop: 4 }}>
           <button className="btn" type="button" data-testid="slot-info-edit-open" onClick={() => setEditing(true)}>Edit slot info</button>
-          {view?.template_override ? <button className="btn" type="button" disabled={busy} onClick={() => void submit(true)}>Use the PSD value</button> : null}
+          {(saver ? view?.album_override : view?.template_override) ? <button className="btn" type="button" disabled={busy} onClick={() => void submit(true)}>Use the PSD value</button> : null}
         </div>
       ) : (
         <form className="slot-info-form" data-testid="slot-info-form" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
@@ -200,6 +202,21 @@ export function SlotLayerInfoPanel({
           </div>
           <div className="rule-field">
             <div className="rule-lab"><span>Rule · who must be in the photo</span></div>
+            {registered?.length ? (
+              <div className="rule-picks" data-testid="slot-info-registered">
+                {registered.map((r) => (
+                  <button
+                    key={r.label + (r.role || r.object || "")}
+                    type="button"
+                    onClick={() => r.object
+                      ? setForm((f) => ({ ...f, none: false, objects: f.objects.includes(r.object!) ? f.objects : [...f.objects, r.object!] }))
+                      : setForm((f) => ({ ...f, none: false, terms: [...f.terms, { role: r.role || "fam", relation: r.relation || "" }] }))}
+                  >
+                    + {r.label}
+                  </button>
+                ))}
+              </div>
+            ) : null}
             <div className="rule-picks" data-testid="slot-info-role-chips">
               {roles.map((role) => (
                 <button key={role.key} type="button" onClick={() => addRole(role.key)}>+ {role.label}</button>

@@ -1,8 +1,9 @@
 import type { Metadata, Viewport } from "next";
-import { Bricolage_Grotesque, Geist_Mono, Instrument_Serif } from "next/font/google";
+import { Geist_Mono, Instrument_Serif, Inter } from "next/font/google";
 import "./globals.css";
 import "@/styles/thoranam.css";
 import "@/styles/studio.css";
+import "@/styles/classic.css";
 import SecureShell from "@/components/secure/SecureShell";
 
 const serif = Instrument_Serif({
@@ -12,7 +13,7 @@ const serif = Instrument_Serif({
   style: ["normal", "italic"],
 });
 
-const sans = Bricolage_Grotesque({
+const sans = Inter({
   variable: "--font-sans",
   subsets: ["latin"],
 });
@@ -24,7 +25,7 @@ const mono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "Album Generation Intelligence",
-  description: "One studio for every Indian event — print albums and real-footage films.",
+  description: "Album Generation Intelligence — template-based album design for events.",
   manifest: "/manifest.json",
   icons: { icon: "/brand/mark.svg" },
   robots: { index: false, follow: false, nocache: true, googleBot: { index: false, follow: false, noimageindex: true } },
@@ -32,7 +33,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#14110F",
+  themeColor: "#F7F6F3",
   width: "device-width",
   initialScale: 1,
 };

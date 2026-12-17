@@ -805,6 +805,9 @@ export type TemplateSet = {
   look: string;
   orientation: string;
   size: string;
+  categories?: string[];
+  visibility?: string;
+  owner_user_id?: number | null;
   created_by: number | null;
   created_at: string | null;
   published_at: string | null;
@@ -858,8 +861,10 @@ export async function createTemplateSet(input: {
   size: string;
   files: File[];
   archive?: File | null;
+  categories?: string[];
 }): Promise<TemplateSet> {
   const body = new FormData();
+  body.set("categories", (input.categories || []).join(","));
   body.set("name", input.name);
   body.set("event", input.event);
   body.set("look", input.look);
@@ -1119,6 +1124,81 @@ export async function saveSlotLayerInfo(
     const errors = data?.detail?.errors;
     if (Array.isArray(errors)) throw new LayerInfoInvalid(errors);
   }
+  if (!r.ok) await readError(r);
+  return r.json();
+}
+
+
+/** Admin: file a set under an event and its categories. */
+export async function updateTemplateSetTags(setId: number, event: string, categories: string[]): Promise<TemplateSet> {
+  const r = await fetch(`${API_BASE}/admin/template-sets/${setId}/tags`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...authHeaders() },
+    body: JSON.stringify({ event, categories }),
+  });
+  if (!r.ok) await readError(r);
+  return r.json();
+}
+
+/** Ready sets for an event: admin sets plus this user's own private sets. Sets sharing more chosen categories come first. */
+export async function listReadyTemplateSets(event: string, categories: string[] = []): Promise<TemplateSet[]> {
+  const params = new URLSearchParams({ event, categories: categories.join(",") });
+  const r = await fetch(`${API_BASE}/template-sets/ready?${params}`, { headers: authHeaders() });
+  if (!r.ok) await readError(r);
+  return r.json();
+}
+
+/** Slot shapes and slot info of a ready set (user flow). */
+export async function getSetSlotLayout(setId: number): Promise<SlotRulesDocument> {
+  const r = await fetch(`${API_BASE}/template-sets/${setId}/slots`, { headers: authHeaders() });
+  if (!r.ok) await readError(r);
+  return r.json();
+}
+
+export type AlbumLayerInfoView = { slot_id: number; slot_name: string; template: LayerInfo; album_override: LayerInfo | null; effective: LayerInfo; source: "template" | "album" | "none" };
+
+/** In the panel's shape: template value as the base, album edit on top. */
+export function albumViewToPanel(v: AlbumLayerInfoView): LayerInfoView {
+  return { psd: v.template, template_override: null, album_override: v.album_override, effective: v.effective, source: v.source === "template" ? "psd" : v.source };
+}
+
+export async function getAlbumSlotLayerInfo(albumId: number, slotId: number): Promise<AlbumLayerInfoView> {
+  const r = await fetch(`${API_BASE}/albums/${albumId}/slots/${slotId}/layer-info`, { headers: authHeaders() });
+  if (!r.ok) await readError(r);
+  return r.json();
+}
+
+/** Change placing / rule / edit for this album only. */
+export async function saveAlbumSlotLayerInfo(
+  albumId: number,
+  slotId: number,
+  body: { placing?: string | null; rule?: string | null; edit?: string | null; reset?: boolean }
+): Promise<AlbumLayerInfoView> {
+  const r = await fetch(`${API_BASE}/albums/${albumId}/slots/${slotId}/layer-info`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...authHeaders() },
+    body: JSON.stringify(body),
+  });
+  if (r.status === 422) {
+    const data = await r.json().catch(() => null);
+    const errors = data?.detail?.errors;
+    if (Array.isArray(errors)) throw new LayerInfoInvalid(errors);
+  }
+  if (!r.ok) await readError(r);
+  return r.json();
+}
+
+/** Any signed-in user: upload PSDs as a new set. Admin sets are global; a user's set is private to them. */
+export async function createMyTemplateSet(input: {
+  name: string; event: string; categories?: string[]; files?: File[]; design?: unknown;
+}): Promise<TemplateSet> {
+  const body = new FormData();
+  body.set("name", input.name);
+  body.set("event", input.event);
+  body.set("categories", (input.categories || []).join(","));
+  for (const file of input.files || []) body.append("files", file);
+  if (input.design) body.set("design", JSON.stringify(input.design));
+  const r = await fetch(`${API_BASE}/template-sets/mine`, { method: "POST", headers: authHeaders(), body });
   if (!r.ok) await readError(r);
   return r.json();
 }

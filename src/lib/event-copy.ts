@@ -26,7 +26,7 @@ const DEFAULT: EventCopy = {
   reviewTitle: "Review filled sheets",
   reviewSubtitle: "Adjust crop, tone, and retouch inside each slot, then render for print.",
   emptyFaces: "No people registered yet. Add principals first — crops make matching visible.",
-  briefingHint: "Skip nothing critical: AI fill uses these people rules when faces are ready.",
+  briefingHint: "The rule-based fill uses these people when faces are registered.",
   examples: [],
 };
 

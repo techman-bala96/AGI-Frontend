@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { FannedSheets } from "@/components/thoranam/Mark";
+import { Lockup } from "@/components/thoranam/Mark";
 
 export default function Home() {
   const router = useRouter();
@@ -10,19 +10,14 @@ export default function Home() {
     if (localStorage.getItem("album_builder_token")) router.replace("/dashboard");
   }, [router]);
   return (
-    <div className="app" style={{ gridTemplateColumns: "1fr" }}>
-      <main className="page" style={{ maxWidth: 720, margin: "10vh auto" }}>
-        <div className="lockup">
-          <span className="mark"><FannedSheets /></span>
-          <span className="wm">Album Generation<br /><i>Intelligence</i></span>
-        </div>
-        <h1 className="h">One studio for <i>every</i> Indian event.</h1>
-        <p className="lede">Albums and real-footage films, from the event through export.</p>
-        <div className="hero-cta">
-          <a className="btn primary" href="/login"><span>Sign in</span></a>
-          <a className="btn" href="/signup">Create an account</a>
-        </div>
-      </main>
-    </div>
+    <main className="c-page" style={{ maxWidth: 560, margin: "14vh auto", padding: 40 }}>
+      <Lockup href="/" />
+      <h1 className="h" style={{ marginTop: 40 }}>Album design from your templates and your photos.</h1>
+      <p className="c-lede">Choose an event, register the people, pick a template set and let the rules place every photo.</p>
+      <div className="c-actions" style={{ marginTop: 28 }}>
+        <a className="c-btn solid" href="/login">Sign in</a>
+        <a className="c-btn" href="/signup">Create an account</a>
+      </div>
+    </main>
   );
 }

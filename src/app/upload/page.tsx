@@ -70,10 +70,9 @@ function UploadInner() {
     <FlowShell
       step="upload"
       albumId={albumId}
-      kicker="Step 07 · Album photos"
-      headline="Bring in the *whole* shoot."
-      lede="Each photo is sent in parts. A light preview stays here, and the count updates when the file has landed."
-      onNext={async () => { if (albumId) router.push(hrefFor("photo", albumId)); }}
+      headline="Upload event photos"
+      lede="Add the event photos. Duplicates and blurred frames are set aside, never deleted."
+      onNext={async () => { if (albumId) router.push(hrefFor("fill", albumId)); }}
       meta={`${images.length} photos stored`}
     >
       {error ? <div className="note state-error" role="alert" style={{ marginBottom: 12 }}>{error}</div> : null}
@@ -133,10 +132,6 @@ function UploadInner() {
               ))}
             </div>
           ) : null}
-          <button className="btn primary" type="button" style={{ width: "100%", marginTop: 18, justifyContent: "center" }} disabled={filling || !images.length} onClick={() => void fill()}>
-            <span>{filling ? "Placing photos" : "Place photos into the spreads"}</span>
-          </button>
-          <p className="muted" style={{ fontSize: 12.5, margin: "10px 0 0", lineHeight: 1.5 }}>Auto-fill reads faces and scenes, then fills each window that has a matching photo. Windows it cannot match stay open for you.</p>
         </aside>
       </div>
     </FlowShell>

@@ -2,23 +2,31 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { me } from "@/lib/api";
 import { Lockup } from "./Mark";
+
+/** Admin template setup, in order: event & categories, upload PSDs, verify slots, ready. */
+export const ADMIN_STEPS = ["Event & categories", "Upload plain PSDs", "Verify slot info", "Template set ready"];
 
 export function AdminShell({
   kicker,
   title,
   lede,
+  step,
   children,
 }: {
-  kicker: string;
+  kicker?: string;
   title: string;
   lede?: string;
+  /** 0-based index into ADMIN_STEPS, when the page is part of the setup flow. */
+  step?: number;
   children: React.ReactNode;
 }) {
   const router = useRouter();
+  const pathname = usePathname();
   const [gate, setGate] = useState<"loading" | "ok" | "denied">("loading");
+  void kicker;
 
   useEffect(() => {
     const token = localStorage.getItem("album_builder_token");
@@ -31,33 +39,43 @@ export function AdminShell({
       .catch(() => router.replace("/login"));
   }, [router]);
 
+  const nav = [
+    { href: "/admin/template-sets", label: "Template sets" },
+    { href: "/admin/template-sets/new", label: "New template set" },
+    { href: "/dashboard", label: "Albums" },
+  ];
+
   return (
-    <div className="app admin-app">
-      <div className="main">
-        <header className="topbar">
+    <div className="c-app admin">
+      <div className="c-main">
+        <header className="c-top admin">
           <Lockup href="/admin/template-sets" />
-          <nav className="admin-nav" aria-label="Template sets">
-            <Link href="/admin/template-sets">Sets</Link>
-            <Link href="/admin/template-sets/new">Upload</Link>
-            <a href="/dashboard">Studio</a>
+          <nav className="c-nav" aria-label="Admin">
+            {nav.map((n) => (
+              <Link key={n.href} href={n.href} className={pathname === n.href ? "on" : ""}>{n.label}</Link>
+            ))}
           </nav>
-          <span className="tb-sp" />
+          <span className="sp" />
+          <span className="c-badge">Admin</span>
         </header>
-        <main className="page" id="studio-page">
-          {gate === "loading" ? <p className="muted">Checking the admin role…</p> : null}
-          {gate === "denied" ? (
-            <div className="note" data-testid="admin-denied">
-              This area is for an admin. Designers, clients, and event owners get 403 from the template-set API. Registration cannot create an admin.
-            </div>
-          ) : null}
+        <main className="c-page" id="studio-page">
+          {gate === "loading" ? <p className="c-muted">Loading…</p> : null}
+          {gate === "denied" ? <div className="c-note" data-testid="admin-denied">This area is for admins only.</div> : null}
           {gate === "ok" ? (
             <>
-              <div className="ph">
-                <div>
-                  <div className="kicker">{kicker}</div>
-                  <h1 className="h" style={{ fontSize: "clamp(32px, 4vw, 56px)" }}>{title}</h1>
-                  {lede ? <p className="lede">{lede}</p> : null}
-                </div>
+              {step != null ? (
+                <ol className="c-hsteps" aria-label="Template setup">
+                  {ADMIN_STEPS.map((label, i) => (
+                    <li key={label} className={i === step ? "on" : i < step ? "done" : ""}>
+                      <span className="n">{i + 1}</span>
+                      {label}
+                    </li>
+                  ))}
+                </ol>
+              ) : null}
+              <div className="c-head">
+                <h1 className="h">{title}</h1>
+                {lede ? <p className="c-lede">{lede}</p> : null}
               </div>
               {children}
             </>

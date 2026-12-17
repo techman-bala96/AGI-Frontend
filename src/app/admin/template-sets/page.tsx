@@ -19,7 +19,7 @@ export default function AdminTemplateSetsPage() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setLoading(true);
     listAdminTemplateSets(filters)
-      .then((rows) => { if (!cancel) { setSets(rows); setError(""); } })
+      .then((rows) => { if (!cancel) { setSets(filters.status ? rows : rows.filter((r) => r.status !== "archived")); setError(""); } })
       .catch((e) => { if (!cancel) setError("The template sets could not be listed. Reload to try again."); })
       .finally(() => { if (!cancel) setLoading(false); });
     return () => { cancel = true; };
@@ -31,9 +31,8 @@ export default function AdminTemplateSetsPage() {
 
   return (
     <AdminShell
-      kicker="Admin · Template sets"
-      title="Premium sets"
-      lede="Several sets can share one event, look, orientation and size. Drafts stay here until every PSD is accepted and you publish."
+      title="Template sets"
+      lede="Admin sets are shared with every user."
     >
       <div className="admin-filters" data-testid="admin-filters">
         <select aria-label="Event" value={filters.event} onChange={(e) => setFilter("event", e.target.value)}>
@@ -71,14 +70,12 @@ export default function AdminTemplateSetsPage() {
                 <div className="body">
                   <h3>
                     <span>{set.name}</span>
-                    <span className={`chip ${set.status === "published" ? "ok" : set.status === "archived" ? "" : "warm"}`}>{set.status}</span>
+                    <span className={`chip ${set.status === "published" ? "ok" : set.status === "archived" ? "" : "warm"}`}>{set.status === "published" ? "ready" : set.status}</span>
                   </h3>
                   <div className="specs">
                     <span>{eventTitle(set.event)}</span>
-                    <span>{lookTitle(set.look)}</span>
-                    <span>{set.orientation}</span>
+                    {(set.categories || []).slice(0, 3).map((c) => <span key={c}>{c.replace(/_/g, " ")}</span>)}
                     <span>{sizeLabel(set.size)}</span>
-                    <span>v{set.version}</span>
                     <span>{accepted} accepted</span>
                     {rejected ? <span>{rejected} rejected</span> : null}
                   </div>

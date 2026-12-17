@@ -14,7 +14,7 @@ import {
   unpublishTemplateSet,
   type TemplateSet,
 } from "@/lib/api";
-import { eventTitle, lookTitle, sizeLabel } from "@/lib/templateCatalog";
+import { eventTitle, sizeLabel } from "@/lib/templateCatalog";
 
 export default function TemplateSetDetailPage() {
   const params = useParams<{ id: string }>();
@@ -50,7 +50,7 @@ export default function TemplateSetDetailPage() {
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
         setNotice(label === "delete"
-          ? "Delete returned 409. A published set cannot be deleted. Unpublish it first. It stays in the catalog for event owners until then."
+          ? "A ready set cannot be deleted. Unpublish it first."
           : e.message);
       } else {
         setError(e instanceof Error ? e.message : "That action failed");
@@ -62,22 +62,22 @@ export default function TemplateSetDetailPage() {
 
   return (
     <AdminShell
-      kicker="Admin · Set"
       title={set?.name || "Template set"}
-      lede={set ? `${eventTitle(set.event)} · ${lookTitle(set.look)} · ${set.orientation} · ${sizeLabel(set.size)} · version ${set.version}` : "Loading the set, including drafts."}
+      step={set?.status === "published" ? 3 : 2}
+      lede={set ? [eventTitle(set.event), ...(set.categories || []).map((c) => c.replace(/_/g, " "))].join(" · ") + ` · ${sizeLabel(set.size)}` : ""}
     >
       {error ? <div className="note" style={{ marginBottom: 12 }}>{error}</div> : null}
       {notice ? <div className="note" data-testid="delete-notice" style={{ marginBottom: 12 }}>{notice}</div> : null}
       {!set ? <p className="muted">Loading…</p> : (
         <>
           <div className="chips" style={{ marginBottom: 14 }}>
-            <span className={`chip ${set.status === "published" ? "ok" : "warm"}`}>{set.status}</span>
+            <span className={`chip ${set.status === "published" ? "ok" : "warm"}`}>{set.status === "published" ? "ready" : set.status}</span>
             <span className="chip">{accepted.length} accepted</span>
             {rejected.length ? <span className="chip req">{rejected.length} rejected</span> : null}
-            {set.published_at ? <span className="chip mono">published {set.published_at.slice(0, 10)}</span> : null}
+            
           </div>
           <div className="admin-actions">
-            <a className="btn warm" href={`/admin/template-sets/${set.id}/rules`} data-testid="slot-rules">Slot rules</a>
+            <a className="btn warm" href={`/admin/template-sets/${set.id}/rules`} data-testid="slot-rules">Verify slot info</a>
             <button
               className="btn warm"
               type="button"
@@ -85,7 +85,7 @@ export default function TemplateSetDetailPage() {
               disabled={!canPublish || Boolean(busy)}
               onClick={() => void run("publish", () => publishTemplateSet(set.id))}
             >
-              <span>{set.status === "published" ? "Published" : "Publish"}</span>
+              <span>{set.status === "published" ? "Ready" : "Mark ready"}</span>
             </button>
             <button className="btn" type="button" disabled={set.status !== "published" || Boolean(busy)} onClick={() => void run("unpublish", () => unpublishTemplateSet(set.id))}>Unpublish</button>
             <button className="btn" type="button" disabled={set.status === "archived" || Boolean(busy)} onClick={() => void run("archive", () => archiveTemplateSet(set.id))}>Archive</button>
@@ -102,12 +102,7 @@ export default function TemplateSetDetailPage() {
               Delete
             </button>
           </div>
-          {!canPublish && set.status !== "published" ? (
-            <div className="note" data-testid="publish-block" style={{ margin: "12px 0" }}>
-              Publish stays off until every file is accepted{rejected.length ? ` (${rejected.length} still rejected)` : accepted.length ? "" : " (no accepted PSD yet)"}.
-            </div>
-          ) : null}
-          <FileReportList
+                    <FileReportList
             files={set.files}
             onReplace={(fileId, file) => {
               void run("replace", () => replaceTemplateFile(set.id, fileId, file));

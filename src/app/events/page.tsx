@@ -4,39 +4,22 @@ import { Suspense, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { FlowShell } from "@/components/thoranam/FlowShell";
 import { createAlbum, getAlbum, getEventTypes, updateAlbum } from "@/lib/api";
-import { hrefFor } from "@/lib/flow";
+import { hrefFor, loadAlbumCategories, saveAlbumCategories } from "@/lib/flow";
+import { EVENT_OPTIONS, categoryLabel } from "@/lib/eventCategories";
 
-type EventRow = { id: number; name: string; slug?: string; description?: string | null };
+type EventRow = { id: number; name: string; slug?: string };
 
-/** The 13 events the product ships. Extra API types stay hidden until the owner adds them. */
-const PRODUCT_EVENTS: Array<{ slug: string; title: string; blurb: string; group: string }> = [
-  { slug: "wedding", title: "Wedding", blurb: "Muhurtham, thali, saptapadi", group: "Wedding & rituals" },
-  { slug: "reception", title: "Reception", blurb: "Stage, couple, families", group: "Wedding & rituals" },
-  { slug: "engagement", title: "Engagement", blurb: "Nichayathartham · ring ceremony", group: "Wedding & rituals" },
-  { slug: "baby-shower", title: "Baby shower", blurb: "Godh bharai · seemantham", group: "Family" },
-  { slug: "valaikappu", title: "Valaikappu", blurb: "South Indian baby shower", group: "Family" },
-  { slug: "birthday", title: "Birthday", blurb: "First birthday to sixtieth", group: "Milestones" },
-  { slug: "corporate", title: "Corporate", blurb: "Conferences, launches, awards", group: "Corporate" },
-  { slug: "maternity", title: "Maternity", blurb: "Pre-arrival shoot", group: "Family" },
-  { slug: "retirement", title: "Retirement", blurb: "Farewell and felicitation", group: "Milestones" },
-  { slug: "upanayanam", title: "Upanayanam", blurb: "Sacred thread ceremony", group: "Family" },
-  { slug: "housewarming", title: "Housewarming", blurb: "Griha pravesam", group: "Family" },
-  { slug: "anniversary", title: "Anniversary", blurb: "Silver, golden, every year", group: "Milestones" },
-  { slug: "annaprasanam", title: "Annaprasanam", blurb: "First rice ceremony", group: "Family" },
-];
-
-function normSlug(value: string) {
-  return value.toLowerCase().replace(/[\s_]+/g, "-");
+function norm(value: string) {
+  return value.trim().toLowerCase().replace(/[\s-]+/g, "_");
 }
 
 function EventsInner() {
   const router = useRouter();
   const params = useSearchParams();
   const editId = params.get("albumId");
-  const [events, setEvents] = useState<EventRow[]>([]);
-  const [q, setQ] = useState("");
-  const [filter, setFilter] = useState("All");
-  const [picked, setPicked] = useState<number | null>(null);
+  const [rows, setRows] = useState<EventRow[]>([]);
+  const [slug, setSlug] = useState("wedding");
+  const [categories, setCategories] = useState<string[]>([]);
   const [title, setTitle] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -45,128 +28,101 @@ function EventsInner() {
     (async () => {
       try {
         const list = (await getEventTypes()) as EventRow[];
-        setEvents(list);
+        setRows(list);
         if (editId) {
           const album = await getAlbum(Number(editId));
-          setPicked(album.event_type_id);
+          const hit = list.find((e) => e.id === album.event_type_id);
+          if (hit) setSlug(norm(hit.slug || hit.name));
           setTitle(album.title || "");
-        } else {
-          const wedding = list.find((e) => normSlug(e.slug || e.name) === "wedding");
-          if (wedding) setPicked(wedding.id);
+          setCategories(loadAlbumCategories(editId));
         }
       } catch (e) {
-        const raw = e instanceof Error ? e.message : "";
-        setError(/failed to fetch|network|aborted/i.test(raw)
-          ? "The studio could not reach the server. Check the connection and try again."
-          : raw || "Could not load events");
+        setError(e instanceof Error && !/fetch|network/i.test(e.message) ? e.message : "Could not reach the server.");
       } finally {
         setLoading(false);
       }
     })();
   }, [editId]);
 
-  const catalog = useMemo(() => {
-    return PRODUCT_EVENTS.flatMap((product) => {
-      const hit = events.find((e) => normSlug(e.slug || "") === product.slug || normSlug(e.name) === product.slug);
-      if (!hit) return [];
-      return [{ ...product, id: hit.id, name: hit.name }];
-    });
-  }, [events]);
-  const chips = ["All", ...Array.from(new Set(PRODUCT_EVENTS.map((e) => e.group)))];
-  const shown = useMemo(() => {
-    return catalog.filter((e) => {
-      const hit = !q || `${e.title} ${e.name} ${e.blurb}`.toLowerCase().includes(q.toLowerCase());
-      return hit && (filter === "All" || e.group === filter);
-    });
-  }, [catalog, q, filter]);
+  const options = useMemo(
+    () => EVENT_OPTIONS.filter((o) => rows.some((r) => norm(r.slug || r.name) === o.slug)),
+    [rows]
+  );
+  const current = options.find((o) => o.slug === slug) || options[0];
+
+  function pickEvent(next: string) {
+    setSlug(next);
+    setCategories([]);
+  }
+
+  function toggle(cat: string) {
+    setCategories((list) => (list.includes(cat) ? list.filter((c) => c !== cat) : [...list, cat]));
+  }
 
   async function next() {
-    if (!picked) throw new Error("Choose an event");
-    const name = catalog.find((e) => e.id === picked)?.name || "Event";
-    const albumTitle = title.trim() || `${name} album`;
-    if (editId) {
-      await updateAlbum(Number(editId), { title: albumTitle, event_type_id: picked });
-      router.push(hrefFor("look", editId));
-      return;
+    const row = rows.find((r) => norm(r.slug || r.name) === current?.slug);
+    if (!row || !current) throw new Error("Choose an event");
+    const albumTitle = title.trim() || `${current.title} album`;
+    let id = editId;
+    if (id) {
+      await updateAlbum(Number(id), { title: albumTitle, event_type_id: row.id });
+    } else {
+      const created = await createAlbum({ title: albumTitle, event_type_id: row.id, orientation: "LANDSCAPE", bit_depth: 16, sheet_count: 1 });
+      id = String(created.id);
     }
-    const created = await createAlbum({
-      title: albumTitle,
-      event_type_id: picked,
-      orientation: "LANDSCAPE",
-      bit_depth: 16,
-      sheet_count: 1,
-    });
-    router.push(hrefFor("look", created.id));
+    saveAlbumCategories(id, categories);
+    router.push(hrefFor("faces", id));
   }
 
   return (
     <FlowShell
       step="events"
       albumId={editId}
-      kicker="Step 02 · Event"
-      headline="Which *event* are we making?"
-      lede="Thirteen Indian events. The one you pick sets the catalog, the face roles and the slot briefs."
+      headline="Event & categories"
+      lede="Choose the event and the parts of it this album covers."
       onNext={next}
-      nextDisabled={!picked || loading}
-      meta={catalog.find((e) => e.id === picked)?.title || "Choose an event"}
+      nextDisabled={!current || loading}
+      meta={current ? [current.title, ...categories.map(categoryLabel)].join(" · ") : ""}
     >
-      {error ? <p className="note">{error}</p> : null}
-      <div className="toolbar">
-        <label className="input">
-          <input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder={`Search ${catalog.length || 13} events`}
-            aria-label="Search events"
-            style={{ background: "transparent", border: 0, color: "inherit", outline: "none", width: "100%" }}
-          />
-        </label>
-        <input
-          className="input"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          placeholder="Album name"
-          aria-label="Album name"
-          style={{ color: "var(--paper)" }}
-        />
-        <div className="hscroll chips">
-          {chips.map((c) => (
-            <button key={c} type="button" className={`chip ${filter === c ? "on" : ""}`} onClick={() => setFilter(c)}>{c}</button>
-          ))}
-        </div>
+      {error ? <div className="c-note err" style={{ marginBottom: 16 }}>{error}</div> : null}
+      <div className="c-grid" style={{ gap: 28 }}>
+        <section>
+          <h2 className="c-section-title">Event</h2>
+          <div className="c-grid four" data-testid="event-grid">
+            {options.map((o) => (
+              <button key={o.slug} type="button" className={"c-tile" + (o.slug === current?.slug ? " on" : "")} onClick={() => pickEvent(o.slug)}>
+                <b>{o.title}</b>
+                <small>{o.categories.slice(0, 3).map(categoryLabel).join(" · ")}</small>
+              </button>
+            ))}
+          </div>
+        </section>
+        {current ? (
+          <section>
+            <h2 className="c-section-title">Categories</h2>
+            <div className="c-chips" data-testid="category-chips">
+              {current.categories.map((cat) => (
+                <button key={cat} type="button" className={"c-chip" + (categories.includes(cat) ? " on" : "")} onClick={() => toggle(cat)}>
+                  {categoryLabel(cat)}
+                </button>
+              ))}
+            </div>
+          </section>
+        ) : null}
+        <section style={{ maxWidth: 420 }}>
+          <label className="c-field">
+            <span>Album name</span>
+            <input className="c-input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={current ? `${current.title} album` : "Album name"} />
+          </label>
+        </section>
       </div>
-      {loading ? <div className="state loading-state"><span>Reading the calendar</span></div> : shown.length === 0 ? (
-        <div className="state empty-state"><b>No events match</b><span>The list comes from the studio catalog.</span></div>
-      ) : (
-        <div className="events">
-          {shown.map((e) => (
-            <button
-              key={e.id}
-              type="button"
-              className={`card ev tilt ${picked === e.id ? "sel" : ""}`}
-              onClick={() => setPicked(e.id)}
-            >
-              <div className="ph-img ev-cover">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={`/covers/${e.slug}.jpg`} alt="" loading="lazy" decoding="async" />
-              </div>
-              {picked === e.id ? <div className="check">✓</div> : null}
-              <div className="sheen" />
-              <div className="body">
-                <h3>{e.title}</h3>
-                <p>{e.blurb}</p>
-              </div>
-            </button>
-          ))}
-        </div>
-      )}
     </FlowShell>
   );
 }
 
 export default function EventsPage() {
   return (
-    <Suspense fallback={<div className="page" />}>
+    <Suspense fallback={null}>
       <EventsInner />
     </Suspense>
   );
