@@ -96,12 +96,14 @@ function SlotsInner() {
           </div>
           {file ? (
             <div className="rules">
-              <SlotSheet
-                file={file}
-                image={<AuthThumb url={file.thumbnail_url} alt="" className="cover" />}
-                selected={slotName}
-                onSelect={(s) => setSlotName(s.slot_name)}
-              />
+              <div>
+                <SlotSheet
+                  file={file}
+                  image={<AuthThumb url={file.thumbnail_url} alt="" className="cover" />}
+                  selected={slotName}
+                  onSelect={(s) => setSlotName(s.slot_name)}
+                />
+              </div>
               <div className="rule-side">
                 {slotName ? (
                   <SlotLayerInfoPanel

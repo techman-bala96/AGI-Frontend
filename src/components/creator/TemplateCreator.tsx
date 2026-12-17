@@ -5,7 +5,7 @@ import { createMyTemplateSet, me } from "@/lib/api";
 import { EVENT_OPTIONS, categoryLabel } from "@/lib/eventCategories";
 import { BLENDS, FONTS, SIZES, newLayer, starterDesign, uid, type Design, type Layer, type LayerType, type SlotShape } from "./design";
 
-type Drag = { id: string; mode: "move" | "resize"; sx: number; sy: number; start: Layer } | null;
+type Drag = { id: string; mode: "move" | "resize"; sx: number; sy: number; start: Layer; before: Design } | null;
 
 function clamp(n: number, lo: number, hi: number) {
   return Math.max(lo, Math.min(hi, n));
@@ -160,9 +160,7 @@ export function TemplateCreator() {
     if (l.locked) return;
     (e.target as Element).setPointerCapture?.(e.pointerId);
     const p = toCanvas(e);
-    setPast((h) => [...h.slice(-60), design]);
-    setFuture([]);
-    setDrag({ id: l.id, mode, sx: p.x, sy: p.y, start: l });
+    setDrag({ id: l.id, mode, sx: p.x, sy: p.y, start: l, before: design });
   }
   function onMove(e: React.PointerEvent) {
     if (!drag) return;
@@ -255,7 +253,13 @@ export function TemplateCreator() {
               width={CW * zoom}
               height={CH * zoom}
               onPointerMove={onMove}
-              onPointerUp={() => setDrag(null)}
+              onPointerUp={() => {
+                if (drag && drag.before !== design) {
+                  setPast((h) => [...h.slice(-60), drag.before]);
+                  setFuture([]);
+                }
+                setDrag(null);
+              }}
               data-testid="tc-canvas"
             >
               <defs>

@@ -235,3 +235,7 @@ input,select,textarea{color:var(--paper)}
 .ps-slider b{font-weight:500;text-align:right;font-variant-numeric:tabular-nums;color:var(--paper)}
 .ps-slider select{height:28px;border:1px solid var(--line2);border-radius:6px;font:inherit;font-size:12.5px;background:#fff}
 
+
+input[type=range]{accent-color:#1F1E1C}
+.ps-bar{gap:5px}
+.ps-bar .c-btn.sm{padding:0 9px}

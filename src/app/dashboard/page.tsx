@@ -7,6 +7,27 @@ import { dashboardCompleted, dashboardInProgress, me } from "@/lib/api";
 import { FLOW, hrefFor } from "@/lib/flow";
 import { ADMIN_STEPS } from "@/components/thoranam/AdminShell";
 
+const STATUS: Record<string, string> = {
+  DRAFT: "Draft",
+  CONFIGURING: "Started",
+  CONFIGURING_TEMPLATE_SELECTED: "Template chosen",
+  CONFIGURING_BACKGROUND_SELECTED: "Template chosen",
+  READY_FOR_UPLOAD: "Ready for photos",
+  PROCESSING: "Filling",
+  AUTO_FILLED: "Filled",
+  REVIEW: "In review",
+  RENDERING: "Exporting",
+  COMPLETED: "Exported",
+  FAILED: "Needs attention",
+};
+
+function statusLabel(status: string) {
+  const key = (status || "").toUpperCase();
+  if (STATUS[key]) return STATUS[key];
+  const words = key.replace(/^CONFIGURING_/, "").toLowerCase().replace(/_/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 type Row = { id: number; title: string; status: string; sheet_count: number };
 
 export default function Dashboard() {
@@ -36,7 +57,7 @@ export default function Dashboard() {
               {albums.map((a) => (
                 <li key={a.id}>
                   <span className="grow">{a.title || "Untitled album"}</span>
-                  <span className="c-tag">{a.status.toLowerCase().replace(/_/g, " ")}</span>
+                  <span className="c-tag">{statusLabel(a.status)}</span>
                   <a className="c-btn sm" href={hrefFor("templates", a.id)}>Open</a>
                 </li>
               ))}
