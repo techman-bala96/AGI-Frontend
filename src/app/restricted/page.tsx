@@ -1,6 +1,6 @@
 import { Lockup } from "@/components/thoranam/Mark";
 
-export const metadata = { title: "Access restricted · Album Generation Intelligence" };
+export const metadata = { title: "Access restricted · Album Intelligence" };
 
 export default function RestrictedPage() {
   return (

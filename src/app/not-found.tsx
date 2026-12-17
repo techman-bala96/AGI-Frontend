@@ -1,4 +1,4 @@
-export const metadata = { title: "Not found · Album Generation Intelligence" };
+export const metadata = { title: "Not found · Album Intelligence" };
 
 export default function NotFound() {
   return (

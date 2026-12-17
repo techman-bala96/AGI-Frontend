@@ -28,12 +28,12 @@ export function FannedSheets({ className = "", title }: { className?: string; ti
 
 export function Lockup({ href = "/dashboard", compact = false }: { href?: string; compact?: boolean }) {
   return (
-    <a className="lockup" href={href} aria-label="Album Generation Intelligence home">
+    <a className="lockup" href={href} aria-label="Album Intelligence home">
       <span className="mark">
         <FannedSheets />
       </span>
       <span className="wm">
-        <span className="wm-1">Album Generation</span>{" "}
+        <span className="wm-1">Album</span>{" "}
         <span className="wm-2">Intelligence</span>
       </span>
       {compact ? null : null}

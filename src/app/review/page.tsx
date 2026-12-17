@@ -39,7 +39,8 @@ function ReviewInner() {
   const albumId = useSearchParams().get("albumId");
   const [doc, setDoc] = useState<SlotRulesDocument | null>(null);
   const [sheets, setSheets] = useState<AlbumSheet[]>([]);
-  const [color, setColor] = useState<string | null>("#E5E7EB");
+  // Templates start plain (the PSD exactly as designed) until the user picks a colour.
+  const [color, setColor] = useState<string | null>(null);
   const [index, setIndex] = useState(0);
   const [images, setImages] = useState<Array<{ id: number; preview_url?: string | null }>>([]);
   const [notice, setNotice] = useState("");

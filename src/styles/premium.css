@@ -1,4 +1,4 @@
-/* ===== Album Generation Intelligence — premium studio theme =====
+/* ===== Album Intelligence — premium studio theme =====
    Loaded last. Rich, calm palette (warm ivory surfaces, royal indigo accents, champagne highlights),
    frosted bars, layered shadows, spring motion, and a full phone layout for iOS and Android. */
 :root{
@@ -49,9 +49,9 @@ h1.h,.h{font-family:var(--serif);font-weight:400;letter-spacing:-.015em;line-hei
 .lockup .wm{font-family:var(--font-sans),system-ui,sans-serif;font-weight:650;font-size:13.5px;line-height:1.12;letter-spacing:-.01em;color:var(--paper)}
 .lockup .wm i{font-style:normal;color:var(--brand)}
 /* Two deliberate lines, never a wrap: product line on top, a small spaced "Intelligence" under it. */
-.lockup .wm{display:inline-flex;flex-direction:column;justify-content:center;gap:2px;white-space:nowrap;min-width:0}
-.lockup .wm-1{display:block;font-size:14px;font-weight:680;line-height:1.1;letter-spacing:-.015em}
-.lockup .wm-2{display:block;font-size:9.5px;font-weight:700;line-height:1.1;letter-spacing:.24em;text-transform:uppercase;background:var(--grad-brand);-webkit-background-clip:text;background-clip:text;color:transparent}
+.lockup .wm{display:inline-flex;flex-direction:row;align-items:baseline;gap:.3em;white-space:nowrap;min-width:0}
+.lockup .wm-1{display:inline;font-size:15px;font-weight:700;line-height:1.1;letter-spacing:-.02em}
+.lockup .wm-2{display:inline;font-size:15px;font-weight:700;line-height:1.1;letter-spacing:-.02em;background:var(--grad-brand);-webkit-background-clip:text;background-clip:text;color:transparent}
 /* Album status card on Export: light surface like the other cards, so the headline reads. */
 .health{background:rgba(255,255,255,.9);border-color:var(--line);box-shadow:var(--shadow-2)}
 .health.tone-ok{border-color:rgba(19,138,107,.28)}
@@ -219,7 +219,7 @@ input[type=checkbox]{accent-color:var(--brand)}
   .c-rail{display:flex;position:sticky;top:0;z-index:40;height:auto;flex-direction:column;gap:10px;padding:calc(10px + var(--safe-t)) calc(14px + var(--safe-r)) 10px calc(14px + var(--safe-l));border-right:0;border-bottom:1px solid var(--line);overflow:visible}
   .c-rail .lockup .wm br{display:none}
   .c-rail .lockup .wm{flex-direction:row;align-items:baseline;gap:.42em}
-  .c-rail .lockup .wm-2{font-size:9px}
+  .c-rail .lockup .wm-2{font-size:15px}
   .c-album{display:none}
   .c-steps{display:flex;gap:6px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;margin:0 -14px;padding:0 14px 2px}
   .c-steps::-webkit-scrollbar{display:none}
@@ -372,7 +372,7 @@ input[type=checkbox]{accent-color:var(--brand)}
 }
 
 /* generated album sheets: template, template colour and photos in their real slot shapes */
-.album-sheet{position:relative;overflow:hidden}
+.album-sheet{position:relative;overflow:hidden;border-radius:2px}
 .album-sheet .album-photos{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .album-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:16px}
 .album-fig{margin:0;display:grid;gap:8px}

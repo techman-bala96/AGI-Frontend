@@ -25,8 +25,8 @@ const mono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Album Generation Intelligence",
-  description: "Album Generation Intelligence — template-based album design for events.",
+  title: "Album Intelligence",
+  description: "Album Intelligence — template-based album design for events.",
   manifest: "/manifest.json",
   icons: { icon: "/brand/mark.svg" },
   robots: { index: false, follow: false, nocache: true, googleBot: { index: false, follow: false, noimageindex: true } },

@@ -1,6 +1,6 @@
 # Album Builder – Frontend (Next.js PWA)
 
-Web app for Album Generation Intelligence: admin template upload and verification, event and category selection, people and object registration, template selection, slot configuration, photo upload, rule-based fill, photo editing, colour review and export. See docs/ALBUM_GENERATION_INTELLIGENCE.md.
+Web app for Album Intelligence: admin template upload and verification, event and category selection, people and object registration, template selection, slot configuration, photo upload, rule-based fill, photo editing, colour review and export. See docs/ALBUM_INTELLIGENCE.md.
 
 ## Pages
 
