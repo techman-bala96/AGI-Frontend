@@ -31,7 +31,7 @@ function FillInner() {
     try {
       await triggerAutoFill(Number(albumId));
       for (let i = 0; i < 30; i += 1) {
-        await new Promise((r) => setTimeout(r, 2000));
+        await new Promise((r) => setTimeout(r, 1000));
         await load();
         const s = await listAlbumSheets(Number(albumId));
         if (s.some((sh) => sh.slots.some((sl) => sl.image_id))) break;

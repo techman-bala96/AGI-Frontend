@@ -30,6 +30,10 @@ export function PhotoStudio({ albumId }: { albumId: string | null }) {
   const [swap, setSwap] = useState(false);
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const [mtab, setMtab] = useState<"" | "slots" | "looks" | "adjust" | "crop" | "photos">("");
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const pinchRef = useRef<{ d: number; scale: number } | null>(null);
+  const tapRef = useRef<{ key: string; t: number }>({ key: "", t: 0 });
   const frameRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<{ x: number; y: number; t: Transform } | null>(null);
 
@@ -42,6 +46,11 @@ export function PhotoStudio({ albumId }: { albumId: string | null }) {
     setSlotId((cur) => cur ?? sorted.flatMap((x) => x.slots).find((x) => x.image_id)?.id ?? sorted[0]?.slots[0]?.id ?? null);
   }, [albumId]);
   useEffect(() => { load().catch(() => setNotice("Could not load the album.")); }, [load]);
+  useEffect(() => {
+    if (!notice) return;
+    const t = window.setTimeout(() => setNotice(""), 2600);
+    return () => window.clearTimeout(t);
+  }, [notice]);
 
   const all = useMemo(() => sheets.flatMap((s, i) => s.slots.map((slot) => ({ slot, sheet: s, sheetNo: i + 1 }))), [sheets]);
   const cur = all.find((x) => x.slot.id === slotId) || null;
@@ -83,7 +92,9 @@ export function PhotoStudio({ albumId }: { albumId: string | null }) {
   function paste() {
     try {
       const raw = localStorage.getItem("agi_adjust_clipboard");
-      if (raw) commit({ adjust: { ...ZERO_ADJUST, ...JSON.parse(raw) } });
+      if (!raw) { setNotice("Nothing to paste. Copy adjustments first."); return; }
+      commit({ adjust: { ...ZERO_ADJUST, ...JSON.parse(raw) } });
+      setNotice("Adjustments pasted.");
     } catch {
       setNotice("Nothing to paste.");
     }
@@ -96,6 +107,8 @@ export function PhotoStudio({ albumId }: { albumId: string | null }) {
       const a = state.adjust;
       await updateSlotAssignment(cur.slot.id, {
         image_id: state.imageId ?? undefined,
+        // A photo already placed in another slot is exchanged, never used twice.
+        swap: state.imageId != null && state.imageId !== cur.slot.image_id,
         rotation: state.transform.rotation,
         crop_data: { ...(cur.slot.crop_data || {}), studio: state.transform },
         edit_params: {
@@ -136,8 +149,90 @@ export function PhotoStudio({ albumId }: { albumId: string | null }) {
     mixBlendMode: state.adjust.blend as React.CSSProperties["mixBlendMode"],
   };
 
+  const resetOf = (k: keyof Adjust) => (k === "opacity" ? 100 : 0);
+  /** Double-click (mouse) or double-tap (touch) puts a slider back to its default. */
+  function tapReset(k: keyof Adjust) {
+    const now = Date.now();
+    if (tapRef.current.key === k && now - tapRef.current.t < 320) { setAdj(k, resetOf(k)); tapRef.current = { key: "", t: 0 }; }
+    else tapRef.current = { key: k, t: now };
+  }
+  function slider(k: keyof Adjust, label: string, min: number, max: number) {
+    return (
+      <label key={k} className="ps-slider" onDoubleClick={() => setAdj(k, resetOf(k))}>
+        <span>{label}</span>
+        <input type="range" min={min} max={max} value={state.adjust[k] as number} aria-label={label}
+          onChange={(e) => setState((s) => ({ ...s, adjust: { ...s.adjust, [k]: Number(e.target.value) } }))}
+          onPointerDown={() => { setPast((p) => [...p.slice(-80), state]); setFuture([]); }}
+          onPointerUp={(e) => { if (e.pointerType !== "mouse") tapReset(k); }} />
+        <b>{state.adjust[k] as number}</b>
+      </label>
+    );
+  }
+  const presetChips = PRESETS.map((p) => (
+    <button key={p.id} type="button" className={"c-chip" + (state.adjust.preset === p.id ? " on" : "")} onClick={() => commit({ adjust: { ...ZERO_ADJUST, ...p.adjust, preset: p.id } })}>{p.label}</button>
+  ));
+  const swapThumbs = (cls: string) => images.map((img) => (
+    <button key={img.id} type="button" className={cls + (img.id === state.imageId ? " on" : "")} aria-label={"Use photo " + (img.filename || img.id)} onClick={() => { commit({ imageId: img.id, transform: FIT }); setSwap(false); setMtab(""); setNotice("Photo swapped. Save to keep it."); }}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      {img.preview_url ? <img src={mediaUrl(img.preview_url)} alt="" /> : null}
+    </button>
+  ));
+  const sheetHead = (title: string) => (
+    <div className="ps-sheet-h"><b>{title}</b><button type="button" onClick={() => setMtab("")}>Done</button></div>
+  );
+  const tab = (id: typeof mtab, label: string, icon: React.ReactNode) => (
+    <button type="button" className={mtab === id ? "on" : ""} aria-pressed={mtab === id} onClick={() => setMtab((m) => (m === id ? "" : id))}>{icon}{label}</button>
+  );
+
+  function onFrameDown(e: React.PointerEvent) {
+    (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    setPast((p) => [...p.slice(-80), state]);
+    setFuture([]);
+    if (pointers.current.size === 2) {
+      const [a, b] = [...pointers.current.values()];
+      pinchRef.current = { d: Math.hypot(a.x - b.x, a.y - b.y), scale: state.transform.scale };
+      dragRef.current = null;
+    } else {
+      dragRef.current = { x: e.clientX, y: e.clientY, t: state.transform };
+    }
+  }
+  function onFrameMove(e: React.PointerEvent) {
+    if (!pointers.current.has(e.pointerId)) return;
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const pin = pinchRef.current;
+    if (pin && pointers.current.size >= 2) {
+      const [a, b] = [...pointers.current.values()];
+      const scale = Math.max(0.2, Math.min(6, pin.scale * (Math.hypot(a.x - b.x, a.y - b.y) / Math.max(1, pin.d))));
+      setState((s) => ({ ...s, transform: { ...s.transform, scale } }));
+      return;
+    }
+    const d = dragRef.current;
+    const box = frameRef.current?.getBoundingClientRect();
+    if (!d || !box) return;
+    setState((s) => ({ ...s, transform: { ...s.transform, x: d.t.x + ((e.clientX - d.x) / box.width) * 100, y: d.t.y + ((e.clientY - d.y) / box.height) * 100 } }));
+  }
+  function onFrameUp(e: React.PointerEvent) {
+    pointers.current.delete(e.pointerId);
+    if (pointers.current.size < 2) pinchRef.current = null;
+    dragRef.current = null;
+  }
+
+  const I = {
+    undo: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M9 14 4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></svg>,
+    redo: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m15 14 5-5-5-5" /><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" /></svg>,
+    compare: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="3" y="4" width="18" height="16" rx="3" /><path d="M12 4v16" /><path d="M12 4h6a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3h-6z" fill="currentColor" opacity=".25" /></svg>,
+    copy: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="8" y="8" width="12" height="12" rx="2.5" /><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" /></svg>,
+    paste: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="5" y="5" width="14" height="16" rx="2.5" /><path d="M9 5V3.5h6V5" /><path d="M9 12h6M9 16h4" strokeLinecap="round" /></svg>,
+    slots: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="3" y="4" width="8" height="7" rx="1.5" /><rect x="13" y="4" width="8" height="16" rx="1.5" /><rect x="3" y="13" width="8" height="7" rx="1.5" /></svg>,
+    looks: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="9" cy="10" r="5" /><circle cx="15" cy="10" r="5" /><circle cx="12" cy="15" r="5" /></svg>,
+    adjust: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></svg>,
+    crop: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M6 2v14a2 2 0 0 0 2 2h14" /><path d="M2 6h14a2 2 0 0 1 2 2v14" /></svg>,
+    photos: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5" /><path d="m3 16 5-5 4 4 3-3 6 6" /><circle cx="16" cy="9" r="1.5" /></svg>,
+  };
+
   return (
-    <div className="ps" data-testid="photo-studio">
+    <div className="ps" data-testid="photo-studio" data-mtab={mtab}>
       <svg width="0" height="0" style={{ position: "absolute" }} aria-hidden="true">
         <filter id="ps-filter" colorInterpolationFilters="sRGB">
           <feComponentTransfer>
@@ -156,34 +251,34 @@ export function PhotoStudio({ albumId }: { albumId: string | null }) {
           <feGaussianBlur stdDeviation={f.blur} />
         </filter>
       </svg>
-      <aside className="ps-slots">
+      <div className="ps-scrim" onClick={() => setMtab("")} aria-hidden="true" />
+      <aside className="ps-slots" aria-label="Slots">
+        {sheetHead("Slots")}
         <h3>Slots</h3>
         {sheets.map((s, i) => (
           <div key={s.id}>
             <div className="ps-sheet">Sheet {i + 1}</div>
             {s.slots.map((slot, j) => (
-              <button key={slot.id} type="button" className={"ps-slot" + (slot.id === slotId ? " on" : "")} onClick={() => setSlotId(slot.id)}>
+              <button key={slot.id} type="button" className={"ps-slot" + (slot.id === slotId ? " on" : "")} onClick={() => { setSlotId(slot.id); setMtab(""); }}>
                 <span className="dot" style={{ background: slot.image_id ? "var(--leaf)" : "var(--line2)" }} />
                 Slot {j + 1}
               </button>
             ))}
           </div>
         ))}
-        {!sheets.length ? <p className="c-muted" style={{ fontSize: 13 }}>Choose a template and fill the album first.</p> : null}
+        {!sheets.length ? <p className="c-muted" style={{ fontSize: 13, padding: "0 12px" }}>Choose a template and fill the album first.</p> : null}
       </aside>
       <section className="ps-center">
         <div className="ps-bar">
-          <button className="c-btn sm ghost" type="button" onClick={undo} disabled={!past.length}>Undo</button>
-          <button className="c-btn sm ghost" type="button" onClick={redo} disabled={!future.length}>Redo</button>
-          <span className="tc-sep" />
-          <button className={"c-btn sm " + (before ? "solid" : "ghost")} type="button" onClick={() => setBefore((b) => !b)}>Before / After</button>
-          <button className="c-btn sm ghost" type="button" onClick={() => commit({ adjust: ZERO_ADJUST })}>Reset adjustments</button>
-          <button className="c-btn sm ghost" type="button" onClick={() => commit({ transform: FIT })}>Reset fit</button>
-          <span className="tc-sep" />
-          <button className="c-btn sm ghost" type="button" onClick={copy}>Copy</button>
-          <button className="c-btn sm ghost" type="button" onClick={paste}>Paste</button>
-          <span style={{ flex: 1 }} />
-          {notice ? <span className="c-tag ok">{notice}</span> : null}
+          <button className="c-btn sm ghost ic-btn" type="button" onClick={undo} disabled={!past.length} title="Undo (Ctrl+Z)" aria-label="Undo">{I.undo}</button>
+          <button className="c-btn sm ghost ic-btn" type="button" onClick={redo} disabled={!future.length} title="Redo (Ctrl+Shift+Z)" aria-label="Redo">{I.redo}</button>
+          <button className={"c-btn sm ic-btn " + (before ? "solid" : "ghost")} type="button" onClick={() => setBefore((b) => !b)} title="Before / after (\\)" aria-label="Before / After" aria-pressed={before}>{I.compare}</button>
+          <button className="c-btn sm ghost ic-btn" type="button" onClick={copy} title="Copy adjustments" aria-label="Copy adjustments">{I.copy}</button>
+          <button className="c-btn sm ghost ic-btn" type="button" onClick={paste} title="Paste adjustments" aria-label="Paste adjustments">{I.paste}</button>
+          <span className="tc-sep desk" />
+          <button className="c-btn sm ghost" type="button" onClick={() => commit({ adjust: ZERO_ADJUST })} title="Reset all adjustments">Reset</button>
+          <button className="c-btn sm ghost" type="button" onClick={() => commit({ transform: FIT })} title="Reset position, zoom and rotation">Fit</button>
+          <span className="grow" />
           <button className="c-btn sm solid" type="button" disabled={busy || !cur} onClick={() => void save()}>{busy ? "Saving…" : "Save"}</button>
         </div>
         <div className="ps-stage">
@@ -191,15 +286,13 @@ export function PhotoStudio({ albumId }: { albumId: string | null }) {
             className="ps-frame"
             ref={frameRef}
             style={{ aspectRatio: String(aspect) }}
-            onPointerDown={(e) => { (e.target as Element).setPointerCapture?.(e.pointerId); dragRef.current = { x: e.clientX, y: e.clientY, t: state.transform }; setPast((p) => [...p.slice(-80), state]); setFuture([]); }}
-            onPointerMove={(e) => {
-              const d = dragRef.current;
-              const box = frameRef.current?.getBoundingClientRect();
-              if (!d || !box) return;
-              setState((s) => ({ ...s, transform: { ...s.transform, x: d.t.x + ((e.clientX - d.x) / box.width) * 100, y: d.t.y + ((e.clientY - d.y) / box.height) * 100 } }));
-            }}
-            onPointerUp={() => { dragRef.current = null; }}
+            onPointerDown={onFrameDown}
+            onPointerMove={onFrameMove}
+            onPointerUp={onFrameUp}
+            onPointerCancel={onFrameUp}
+            onDoubleClick={() => commit({ transform: FIT })}
             onWheel={(e) => setState((s) => ({ ...s, transform: { ...s.transform, scale: Math.max(0.2, Math.min(6, s.transform.scale * (e.deltaY < 0 ? 1.05 : 0.95))) } }))}
+            data-testid="ps-frame"
           >
             {photoUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
@@ -210,53 +303,67 @@ export function PhotoStudio({ albumId }: { albumId: string | null }) {
           </div>
         </div>
         <div className="ps-transform">
-          <label>Zoom <input type="range" min={20} max={400} value={Math.round(t.scale * 100)} onChange={(e) => setTf({ scale: Number(e.target.value) / 100 })} /></label>
-          <label>Rotate <input type="range" min={-45} max={45} step={0.5} value={t.rotation} onChange={(e) => setTf({ rotation: Number(e.target.value) })} /></label>
+          <label>Zoom <input type="range" min={20} max={400} value={Math.round(t.scale * 100)} onChange={(e) => setTf({ scale: Number(e.target.value) / 100 })} onDoubleClick={() => setTf({ scale: 1 })} aria-label="Zoom" /></label>
+          <label>Rotate <input type="range" min={-45} max={45} step={0.5} value={t.rotation} onChange={(e) => setTf({ rotation: Number(e.target.value) })} onDoubleClick={() => setTf({ rotation: 0 })} aria-label="Rotate" /></label>
           <button className="c-btn sm ghost" type="button" onClick={() => setTf({ rotation: (t.rotation + 90) % 360 })}>⟳ 90°</button>
           <button className="c-btn sm ghost" type="button" onClick={() => setTf({ flip_x: !t.flip_x })}>Flip H</button>
           <button className="c-btn sm ghost" type="button" onClick={() => setTf({ flip_y: !t.flip_y })}>Flip V</button>
-          <button className="c-btn sm" type="button" onClick={() => setSwap((v) => !v)}>Swap photo</button>
+          <button className={"c-btn sm" + (swap ? " solid" : "")} type="button" onClick={() => setSwap((v) => !v)} aria-expanded={swap}>Swap photo</button>
         </div>
         {swap ? (
           <div className="ps-swap">
-            {images.map((img) => (
-              <button key={img.id} type="button" className={img.id === state.imageId ? "on" : ""} onClick={() => { commit({ imageId: img.id, transform: FIT }); setSwap(false); }}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                {img.preview_url ? <img src={mediaUrl(img.preview_url)} alt="" /> : null}
-              </button>
-            ))}
+            {swapThumbs("")}
             {!images.length ? <span className="c-muted">No uploaded photos.</span> : null}
           </div>
         ) : null}
+        <nav className="ps-mtabs" aria-label="Editing tools">
+          {tab("slots", "Slots", I.slots)}
+          {tab("looks", "Looks", I.looks)}
+          {tab("adjust", "Adjust", I.adjust)}
+          {tab("crop", "Crop", I.crop)}
+          {tab("photos", "Photos", I.photos)}
+        </nav>
       </section>
-      <aside className="ps-side">
-        <section className="tc-panel">
+      <aside className="ps-side" aria-label="Adjustments">
+        {sheetHead("Adjust")}
+        <section className="tc-panel presets">
           <h3>Presets</h3>
-          <div className="tc-row" style={{ margin: 0 }}>
-            {PRESETS.map((p) => (
-              <button key={p.id} type="button" className={"c-chip" + (state.adjust.preset === p.id ? " on" : "")} onClick={() => commit({ adjust: { ...ZERO_ADJUST, ...p.adjust, preset: p.id } })}>{p.label}</button>
-            ))}
-          </div>
+          <div className="tc-row" style={{ margin: 0 }}>{presetChips}</div>
         </section>
         {GROUPS.map((g) => (
           <section key={g.title} className="tc-panel">
             <h3>{g.title}</h3>
-            {g.keys.map(([k, label, min, max]) => (
-              <label key={k} className="ps-slider">
-                <span>{label}</span>
-                <input type="range" min={min} max={max} value={state.adjust[k] as number} onChange={(e) => setState((s) => ({ ...s, adjust: { ...s.adjust, [k]: Number(e.target.value) } }))} onPointerDown={() => { setPast((p) => [...p.slice(-80), state]); setFuture([]); }} onDoubleClick={() => setAdj(k, k === "opacity" ? 100 : 0)} />
-                <b>{state.adjust[k] as number}</b>
-              </label>
-            ))}
+            {g.keys.map(([k, label, min, max]) => slider(k, label, min, max))}
             {g.title === "Detail & effects" ? (
               <label className="ps-slider"><span>Blend</span>
-                <select value={state.adjust.blend} onChange={(e) => setAdj("blend", e.target.value)}>{BLENDS.map((b) => <option key={b}>{b}</option>)}</select>
+                <select value={state.adjust.blend} onChange={(e) => setAdj("blend", e.target.value)} aria-label="Blend">{BLENDS.map((b) => <option key={b}>{b}</option>)}</select>
                 <b />
               </label>
             ) : null}
           </section>
         ))}
       </aside>
+      <div className="ps-msheet looks" aria-label="Looks">
+        {sheetHead("Looks")}
+        <div className="row">{presetChips}</div>
+      </div>
+      <div className="ps-msheet crop" aria-label="Crop and rotate">
+        {sheetHead("Crop & rotate")}
+        <label className="ps-slider"><span>Zoom</span><input type="range" min={20} max={400} value={Math.round(t.scale * 100)} onChange={(e) => setTf({ scale: Number(e.target.value) / 100 })} aria-label="Zoom" /><b>{Math.round(t.scale * 100)}</b></label>
+        <label className="ps-slider"><span>Rotate</span><input type="range" min={-45} max={45} step={0.5} value={t.rotation} onChange={(e) => setTf({ rotation: Number(e.target.value) })} aria-label="Rotate" /><b>{t.rotation}</b></label>
+        <div className="row">
+          <button className="c-btn sm" type="button" onClick={() => setTf({ rotation: (t.rotation + 90) % 360 })}>⟳ 90°</button>
+          <button className="c-btn sm" type="button" onClick={() => setTf({ flip_x: !t.flip_x })}>Flip H</button>
+          <button className="c-btn sm" type="button" onClick={() => setTf({ flip_y: !t.flip_y })}>Flip V</button>
+          <button className="c-btn sm" type="button" onClick={() => commit({ transform: FIT })}>Fit</button>
+        </div>
+      </div>
+      <div className="ps-msheet photos" aria-label="Swap photo">
+        {sheetHead("Swap photo")}
+        <div className="thumbs">{swapThumbs("")}</div>
+        {!images.length ? <p className="c-muted" style={{ padding: "0 14px" }}>No uploaded photos.</p> : null}
+      </div>
+      {notice ? <div className="c-toast" role="status">{notice}</div> : null}
     </div>
   );
 }

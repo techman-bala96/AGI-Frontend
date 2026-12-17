@@ -4,6 +4,7 @@ import "./globals.css";
 import "@/styles/thoranam.css";
 import "@/styles/studio.css";
 import "@/styles/classic.css";
+import "@/styles/premium.css";
 import SecureShell from "@/components/secure/SecureShell";
 
 const serif = Instrument_Serif({
@@ -33,9 +34,10 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#F7F6F3",
+  themeColor: "#F5F3EE",
   width: "device-width",
   initialScale: 1,
+  viewportFit: "cover",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

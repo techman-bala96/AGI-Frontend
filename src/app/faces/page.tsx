@@ -3,7 +3,7 @@
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { FlowShell } from "@/components/thoranam/FlowShell";
-import { createIdentity, finalizeIdentityFromSamples, getIdentitySampleUploadUrl, listIdentities } from "@/lib/api";
+import { createIdentity, finalizeIdentityFromSamples, getIdentitySampleUploadUrl, listIdentities, sameOrigin } from "@/lib/api";
 import { PLACE_CATEGORIES, RELATION_LABELS, isPlace } from "@/lib/eventCategories";
 
 type Identity = { id: number; label: string; role_key?: string | null; has_centroid: boolean };
@@ -43,8 +43,9 @@ function RegisterInner() {
       const created = await createIdentity(Number(albumId), name.trim(), relation.toLowerCase());
       if (photo) {
         const { upload_url, key } = await getIdentitySampleUploadUrl(Number(albumId), created.id, photo.name || "face.jpg");
-        const put = await fetch(upload_url, { method: "PUT", body: photo, headers: { "Content-Type": photo.type || "image/jpeg" } });
+        const put = await fetch(sameOrigin(upload_url), { method: "PUT", body: photo, headers: { "Content-Type": photo.type || "image/jpeg" } });
         if (put.ok) await finalizeIdentityFromSamples(Number(albumId), created.id, [key]);
+        else setError("Saved " + name.trim() + ", but the face photo did not upload. Try adding it again.");
       }
       setName("");
       setPhoto(null);
@@ -86,7 +87,7 @@ function RegisterInner() {
         <section className="c-card" data-testid="register-people">
           <h2>People</h2>
           <p className="sub">Name and relation label. A face photo is optional.</p>
-          <form className="c-grid" style={{ gridTemplateColumns: "1fr 160px", gap: 10 }} onSubmit={addPerson}>
+          <form className="c-grid" style={{ gridTemplateColumns: "minmax(0,1fr) minmax(0,150px)", gap: 10 }} onSubmit={addPerson}>
             <input className="c-input" placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} />
             <select className="c-select" value={relation} onChange={(e) => setRelation(e.target.value)}>
               {RELATION_LABELS.map((r) => <option key={r}>{r}</option>)}
@@ -111,7 +112,7 @@ function RegisterInner() {
         <section className="c-card" data-testid="register-places">
           <h2>Objects & places</h2>
           <p className="sub">Stage, mandapam, decor, venue or any object a slot needs.</p>
-          <form className="c-grid" style={{ gridTemplateColumns: "1fr 160px", gap: 10 }} onSubmit={addPlace}>
+          <form className="c-grid" style={{ gridTemplateColumns: "minmax(0,1fr) minmax(0,150px)", gap: 10 }} onSubmit={addPlace}>
             <input className="c-input" placeholder="Name, e.g. Main stage" value={place} onChange={(e) => setPlace(e.target.value)} />
             <select className="c-select" value={placeCat} onChange={(e) => setPlaceCat(e.target.value)}>
               {PLACE_CATEGORIES.map((r) => <option key={r}>{r}</option>)}

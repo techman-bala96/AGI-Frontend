@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { getAlbum, me } from "@/lib/api";
 import { FLOW, hrefFor, stepIndex, type StepId } from "@/lib/flow";
 import { Lockup } from "./Mark";
+import { AccountMenu } from "./AccountMenu";
 
 /** Page title. Words wrapped in *stars* used to be highlighted; the stars are dropped for a calm, single-colour title. */
 export function Headline({ text }: { text: string }) {
@@ -42,7 +43,6 @@ export function FlowShell({
   const prev = idx > 0 ? FLOW[idx - 1] : null;
   const next = idx >= 0 && idx < FLOW.length - 1 ? FLOW[idx + 1] : null;
   const [albumTitle, setAlbumTitle] = useState("");
-  const [initials, setInitials] = useState("");
   const [role, setRole] = useState("");
   const [busy, setBusy] = useState(false);
   void kicker;
@@ -54,14 +54,7 @@ export function FlowShell({
       return;
     }
     if (token) {
-      me()
-        .then((u) => {
-          const name = u.full_name || u.email || "";
-          const parts = name.split(/\s+|@/).filter(Boolean);
-          setInitials((parts[0]?.[0] || "").toUpperCase() + (parts[1]?.[0] || "").toUpperCase());
-          setRole(u.role || "");
-        })
-        .catch(() => setInitials(""));
+      me().then((u) => setRole(u.role || "")).catch(() => setRole(""));
     }
     if (albumId) {
       getAlbum(Number(albumId))
@@ -69,6 +62,12 @@ export function FlowShell({
         .catch(() => setAlbumTitle(""));
     }
   }, [albumId, bare, router]);
+
+  useEffect(() => {
+    const list = document.querySelector<HTMLElement>(".c-steps");
+    const on = list?.querySelector<HTMLElement>("a.on");
+    if (list && on && list.scrollWidth > list.clientWidth) list.scrollTo({ left: Math.max(0, on.offsetLeft - 16), behavior: "smooth" });
+  }, [idx]);
 
   async function handleNext() {
     if (nextDisabled || busy) return;
@@ -92,7 +91,7 @@ export function FlowShell({
               <b>{albumTitle}</b>
             </div>
           ) : null}
-          <ol className="c-steps" aria-label="Album steps">
+          <ol className="c-steps" aria-label="Album steps" style={{ ["--idx" as string]: Math.max(0, idx), ["--ind" as string]: idx >= 0 ? 1 : 0 } as React.CSSProperties}>
             {FLOW.map((s, i) => (
               <li key={s.id}>
                 <a className={i === idx ? "on" : i < idx ? "done" : ""} href={hrefFor(s.id, albumId)} aria-current={i === idx ? "step" : undefined}>
@@ -120,9 +119,7 @@ export function FlowShell({
             </span>
           ) : <span className="c-crumb"><b>Albums</b></span>}
           <span className="sp" />
-          {initials ? (
-            <button className="c-avatar" type="button" aria-label="Account" onClick={() => router.push("/login")}>{initials}</button>
-          ) : null}
+          <AccountMenu />
         </header>
         <main className="c-page" id="studio-page" tabIndex={-1}>
           <div className="c-head">
@@ -134,12 +131,12 @@ export function FlowShell({
         {!bare && idx >= 0 && (
           <footer className="c-foot">
             {prev ? (
-              <a className="c-btn ghost" href={hrefFor(prev.id, albumId)}>← {prev.label}</a>
+              <a className="c-btn ghost" href={hrefFor(prev.id, albumId)}>← <span className="lbl-long">{prev.label}</span><span className="lbl-short">Back</span></a>
             ) : <span />}
             <span className="meta">{meta || ""}</span>
             {next ? (
               <button className="c-btn solid" type="button" disabled={nextDisabled || busy} onClick={() => void handleNext()}>
-                {busy ? "Saving…" : nextLabel || `Continue to ${next.label}`}
+                {busy ? "Saving…" : nextLabel || <><span className="lbl-long">Continue to {next.label}</span><span className="lbl-short">{next.label} →</span></>}
               </button>
             ) : onNext ? (
               <button className="c-btn solid" type="button" disabled={nextDisabled || busy} onClick={() => void handleNext()}>

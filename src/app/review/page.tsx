@@ -149,7 +149,7 @@ function ReviewInner() {
                     const next = [...rgb];
                     next[i] = Number(e.target.value);
                     setColor(rgbToHex(next[0], next[1], next[2]));
-                  }} onMouseUp={() => void saveColor(color)} />
+                  }} onPointerUp={() => void saveColor(color)} onKeyUp={() => void saveColor(color)} aria-label={"Template colour " + ch} />
                   <span className="c-muted" style={{ textAlign: "right" }}>{rgb[i]}</span>
                 </label>
               ))}

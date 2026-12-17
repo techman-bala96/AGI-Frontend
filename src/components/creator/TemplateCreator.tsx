@@ -42,6 +42,7 @@ export function TemplateCreator() {
   const [isAdmin, setIsAdmin] = useState(false);
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const [msheet, setMsheet] = useState<"" | "add" | "layers">("");
   const svgRef = useRef<SVGSVGElement | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const { width: CW, height: CH } = design.canvas;
@@ -204,46 +205,53 @@ export function TemplateCreator() {
   const slotCount = useMemo(() => design.layers.filter((l) => l.type === "slot" && l.visible).length, [design.layers]);
   const hpx = 1 / zoom; // one screen pixel in canvas units
 
+  function addFromSheet(type: LayerType, shape?: SlotShape) {
+    add(type, shape);
+    setMsheet("");
+  }
+
   function paintFor(l: Layer) {
     return l.gradient.on && l.type !== "slot" ? `url(#g-${l.id})` : l.fill;
   }
 
   return (
-    <div className="tc">
+    <div className="tc" data-msheet={msheet}>
+      <div className="tc-scrim" onClick={() => setMsheet("")} aria-hidden="true" />
       <header className="tc-top">
         <a className="tc-back" href="/dashboard">←</a>
         <input className="tc-name" value={design.name} onChange={(e) => setDesign((d) => ({ ...d, name: e.target.value }))} aria-label="Template name" />
         <select className="c-select sm" value={event} onChange={(e) => { setEvent(e.target.value); setCategories([]); }} aria-label="Event">
           {EVENT_OPTIONS.map((o) => <option key={o.slug} value={o.slug}>{o.title}</option>)}
         </select>
-        <select className="c-select sm" value={size} onChange={(e) => changeSize(e.target.value)} aria-label="Spread size">
+        <select className="c-select sm desk" value={size} onChange={(e) => changeSize(e.target.value)} aria-label="Spread size">
           {Object.keys(SIZES).map((s) => <option key={s} value={s}>{s.replace("x", " × ")} in</option>)}
         </select>
         <span className="sp" />
         <button className="c-btn sm ghost" type="button" onClick={undo} disabled={!past.length} title="Undo (Ctrl+Z)">Undo</button>
         <button className="c-btn sm ghost" type="button" onClick={redo} disabled={!future.length} title="Redo (Ctrl+Shift+Z)">Redo</button>
-        <span className="tc-sep" />
-        <button className="c-btn sm ghost" type="button" onClick={() => setZoom((z) => z / 1.25)}>−</button>
+        <span className="tc-sep desk" />
+        <button className="c-btn sm ghost" type="button" onClick={() => setZoom((z) => z / 1.25)} aria-label="Zoom out">−</button>
         <span className="tc-zoom">{Math.round(zoom * 100 * 3)}%</span>
-        <button className="c-btn sm ghost" type="button" onClick={() => setZoom((z) => z * 1.25)}>+</button>
+        <button className="c-btn sm ghost" type="button" onClick={() => setZoom((z) => z * 1.25)} aria-label="Zoom in">+</button>
         <button className="c-btn sm ghost" type="button" onClick={fit}>Fit</button>
         <span className="tc-sep" />
         <label className="tc-toggle"><input type="checkbox" checked={snap} onChange={(e) => setSnap(e.target.checked)} /> Snap</label>
         <label className="tc-toggle"><input type="checkbox" checked={guides} onChange={(e) => setGuides(e.target.checked)} /> Guides</label>
         <span className="c-tag">{isAdmin ? "Global" : "Private"}</span>
-        <button className="c-btn sm solid" type="button" disabled={busy} onClick={() => void save()}>{busy ? "Saving…" : "Save as template set"}</button>
+        <button className="c-btn sm solid desk" type="button" disabled={busy} onClick={() => void save()}>{busy ? "Saving…" : "Save as template set"}</button>
       </header>
       <div className="tc-body">
         <nav className="tc-tools" aria-label="Add layer">
+          <div className="tc-sheet-h"><b>Add layer</b><button type="button" onClick={() => setMsheet("")}>Done</button></div>
           <span className="tc-tools-h">Slots</span>
-          <button type="button" onClick={() => add("slot", "rect")} title="Rectangle slot"><i className="ic rect" />Rect</button>
-          <button type="button" onClick={() => add("slot", "rounded")} title="Rounded slot"><i className="ic rounded" />Rounded</button>
-          <button type="button" onClick={() => add("slot", "pill")} title="Pill slot"><i className="ic pill" />Pill</button>
-          <button type="button" onClick={() => add("slot", "ellipse")} title="Circle / ellipse slot"><i className="ic ellipse" />Ellipse</button>
+          <button type="button" onClick={() => addFromSheet("slot", "rect")} title="Rectangle slot"><i className="ic rect" />Rect</button>
+          <button type="button" onClick={() => addFromSheet("slot", "rounded")} title="Rounded slot"><i className="ic rounded" />Rounded</button>
+          <button type="button" onClick={() => addFromSheet("slot", "pill")} title="Pill slot"><i className="ic pill" />Pill</button>
+          <button type="button" onClick={() => addFromSheet("slot", "ellipse")} title="Circle / ellipse slot"><i className="ic ellipse" />Ellipse</button>
           <span className="tc-tools-h">Design</span>
-          <button type="button" onClick={() => add("text")} title="Text"><i className="ic text">T</i>Text</button>
-          <button type="button" onClick={() => add("shape", "rect")} title="Shape"><i className="ic shape" />Shape</button>
-          <button type="button" onClick={() => add("background")} title="Background"><i className="ic bg" />Background</button>
+          <button type="button" onClick={() => addFromSheet("text")} title="Text"><i className="ic text">T</i>Text</button>
+          <button type="button" onClick={() => addFromSheet("shape", "rect")} title="Shape"><i className="ic shape" />Shape</button>
+          <button type="button" onClick={() => addFromSheet("background")} title="Background"><i className="ic bg" />Background</button>
         </nav>
         <div className="tc-stage" ref={wrapRef} onPointerDown={() => setSelected(null)}>
           <div className="tc-paper" style={{ width: CW * zoom, height: CH * zoom }}>
@@ -323,6 +331,7 @@ export function TemplateCreator() {
           </div>
         </div>
         <aside className="tc-side">
+          <div className="tc-sheet-h"><b>Layers &amp; properties</b><button type="button" onClick={() => setMsheet("")}>Done</button></div>
           <section className="tc-panel" data-testid="tc-layers">
             <h3>Layers <small>{design.layers.length} · {slotCount} slots</small></h3>
             <ul className="tc-layers">
@@ -447,6 +456,24 @@ export function TemplateCreator() {
           {notice ? <div className="c-note" style={{ margin: 12 }}>{notice}</div> : null}
         </aside>
       </div>
+      {notice ? <div className="c-toast tc-mtoast" role="status">{notice}</div> : null}
+      <nav className="tc-mbar" aria-label="Creator tools">
+        <button type="button" className={msheet === "add" ? "on" : ""} onClick={() => setMsheet((m) => (m === "add" ? "" : "add"))} aria-pressed={msheet === "add"}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><rect x="3" y="3" width="18" height="18" rx="4" /><path d="M12 8v8M8 12h8" /></svg>Add
+        </button>
+        <button type="button" className={msheet === "layers" ? "on" : ""} onClick={() => setMsheet((m) => (m === "layers" ? "" : "layers"))} aria-pressed={msheet === "layers"}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"><path d="m12 3 9 5-9 5-9-5z" /><path d="m3 13 9 5 9-5" /></svg>Layers
+        </button>
+        <button type="button" onClick={undo} disabled={!past.length}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M9 14 4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></svg>Undo
+        </button>
+        <button type="button" onClick={redo} disabled={!future.length}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m15 14 5-5-5-5" /><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" /></svg>Redo
+        </button>
+        <button type="button" className="save" disabled={busy} onClick={() => void save()}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5 10 17l9-10" /></svg>{busy ? "Saving" : "Save"}
+        </button>
+      </nav>
     </div>
   );
 }

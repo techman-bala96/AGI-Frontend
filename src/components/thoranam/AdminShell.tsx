@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { me } from "@/lib/api";
 import { Lockup } from "./Mark";
+import { AccountMenu } from "./AccountMenu";
 
 /** Admin template setup, in order: event & categories, upload PSDs, verify slots, ready. */
 export const ADMIN_STEPS = ["Event & categories", "Upload plain PSDs", "Verify slot info", "Template set ready"];
@@ -57,6 +58,7 @@ export function AdminShell({
           </nav>
           <span className="sp" />
           <span className="c-badge">Admin</span>
+          <AccountMenu />
         </header>
         <main className="c-page" id="studio-page">
           {gate === "loading" ? <p className="c-muted">Loading…</p> : null}

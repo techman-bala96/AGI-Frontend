@@ -1,4 +1,4 @@
-import { completeMultipart, initMultipart, type MultipartInit } from "./api";
+import { authHeaders, sameOrigin, completeMultipart, initMultipart, type MultipartInit } from "./api";
 
 /**
  * Upload a file in slices. Each slice is a Blob view (`file.slice`); the whole
@@ -21,7 +21,7 @@ export async function uploadChunked(
     const part = init.parts[i]!;
     const start = (part.part_number - 1) * init.part_size;
     const blob = file.slice(start, Math.min(file.size, start + init.part_size));
-    const res = await fetch(part.upload_url, { method: "PUT", body: blob });
+    const res = await fetch(sameOrigin(part.upload_url), { method: "PUT", body: blob, headers: authHeaders() });
     if (!res.ok) {
       throw new Error(`Part ${part.part_number} failed (${res.status})`);
     }

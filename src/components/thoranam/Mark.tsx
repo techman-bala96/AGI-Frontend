@@ -29,7 +29,7 @@ export function FannedSheets({ className = "", title }: { className?: string; ti
 export function Lockup({ href = "/dashboard", compact = false }: { href?: string; compact?: boolean }) {
   return (
     <a className="lockup" href={href} aria-label="Album Generation Intelligence home">
-      <span className="mark" style={{ color: "var(--paper)", width: 30, height: 30 }}>
+      <span className="mark">
         <FannedSheets />
       </span>
       <span className="wm">

@@ -12,8 +12,10 @@ import {
   publishTemplateSet,
   replaceTemplateFile,
   unpublishTemplateSet,
+  updateTemplateSetTags,
   type TemplateSet,
 } from "@/lib/api";
+import { EVENT_OPTIONS, categoryLabel } from "@/lib/eventCategories";
 import { eventTitle, sizeLabel } from "@/lib/templateCatalog";
 
 export default function TemplateSetDetailPage() {
@@ -24,6 +26,9 @@ export default function TemplateSetDetailPage() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState("");
+  const [editing, setEditing] = useState(false);
+  const [ev, setEv] = useState("wedding");
+  const [cats, setCats] = useState<string[]>([]);
 
   async function load() {
     const row = await getAdminTemplateSet(setId);
@@ -87,21 +92,53 @@ export default function TemplateSetDetailPage() {
             >
               <span>{set.status === "published" ? "Ready" : "Mark ready"}</span>
             </button>
-            <button className="btn" type="button" disabled={set.status !== "published" || Boolean(busy)} onClick={() => void run("unpublish", () => unpublishTemplateSet(set.id))}>Unpublish</button>
-            <button className="btn" type="button" disabled={set.status === "archived" || Boolean(busy)} onClick={() => void run("archive", () => archiveTemplateSet(set.id))}>Archive</button>
+            <button className="btn" type="button" disabled={set.status !== "published" || Boolean(busy)} onClick={() => { if (window.confirm("Unpublish this set? Users will not see it until it is marked ready again.")) void run("unpublish", () => unpublishTemplateSet(set.id)); }}>Unpublish</button>
+            <button className="btn" type="button" disabled={set.status === "archived" || Boolean(busy)} onClick={() => { if (window.confirm("Archive this set?")) void run("archive", () => archiveTemplateSet(set.id)); }}>Archive</button>
             <button
               className="btn"
               type="button"
               data-testid="delete-set"
               disabled={Boolean(busy)}
-              onClick={() => void run("delete", async () => {
-                await deleteTemplateSet(set.id);
-                router.push("/admin/template-sets");
-              })}
+              onClick={() => {
+                if (!window.confirm("Delete this template set? This cannot be undone.")) return;
+                void run("delete", async () => {
+                  await deleteTemplateSet(set.id);
+                  router.push("/admin/template-sets");
+                });
+              }}
             >
               Delete
             </button>
           </div>
+          <section className="c-card" data-testid="set-details" style={{ margin: "18px 0" }}>
+            <div className="c-actions" style={{ justifyContent: "space-between" }}>
+              <div>
+                <h2 style={{ margin: 0 }}>Event &amp; categories</h2>
+                <p className="sub" style={{ margin: "4px 0 0" }}>{[eventTitle(set.event), ...(set.categories || []).map(categoryLabel)].join(" · ")}</p>
+              </div>
+              {!editing ? (
+                <button className="c-btn sm" type="button" data-testid="edit-details" onClick={() => { setEv(set.event || "wedding"); setCats(set.categories || []); setEditing(true); }}>Edit details</button>
+              ) : null}
+            </div>
+            {editing ? (
+              <div style={{ marginTop: 16, display: "grid", gap: 14 }}>
+                <div className="c-chips">
+                  {EVENT_OPTIONS.map((o) => (
+                    <button key={o.slug} type="button" className={"c-chip" + (o.slug === ev ? " on" : "")} onClick={() => { setEv(o.slug); setCats([]); }}>{o.title}</button>
+                  ))}
+                </div>
+                <div className="c-chips">
+                  {(EVENT_OPTIONS.find((o) => o.slug === ev) || EVENT_OPTIONS[0]).categories.map((c) => (
+                    <button key={c} type="button" className={"c-chip" + (cats.includes(c) ? " on" : "")} onClick={() => setCats((l) => (l.includes(c) ? l.filter((x) => x !== c) : [...l, c]))}>{categoryLabel(c)}</button>
+                  ))}
+                </div>
+                <div className="c-actions">
+                  <button className="c-btn sm solid" type="button" data-testid="save-details" disabled={Boolean(busy)} onClick={() => void run("details", async () => { const next = await updateTemplateSetTags(set.id, ev, cats); setEditing(false); setNotice("Details saved."); return next; })}>Save details</button>
+                  <button className="c-btn sm ghost" type="button" onClick={() => setEditing(false)}>Cancel</button>
+                </div>
+              </div>
+            ) : null}
+          </section>
                     <FileReportList
             files={set.files}
             onReplace={(fileId, file) => {

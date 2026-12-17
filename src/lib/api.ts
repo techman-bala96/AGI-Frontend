@@ -10,12 +10,21 @@ export function mediaUrl(url?: string | null): string {
   return `${origin}${url.startsWith("/") ? url : `/${url}`}`;
 }
 
+/** An upload URL the API hands back, as a same-origin path when it points at this API (the page only talks to its own origin). */
+export function sameOrigin(url: string): string {
+  try {
+    const u = new URL(url, typeof window === "undefined" ? "http://localhost" : window.location.href);
+    if (u.pathname.startsWith("/api/v1/")) return u.pathname + u.search;
+  } catch {}
+  return url;
+}
+
 function getToken(): string | null {
   if (typeof window === "undefined") return null;
   return localStorage.getItem("album_builder_token");
 }
 
-function authHeaders(): Record<string, string> {
+export function authHeaders(): Record<string, string> {
   const t = getToken();
   const fp = typeof window === "undefined" ? "" : deviceFingerprint();
   return { ...(t ? { Authorization: `Bearer ${t}` } : {}), ...(fp ? { "X-Client-Fp": fp } : {}) };
@@ -130,10 +139,21 @@ export const activityApi = {
   },
 };
 
-export async function me(): Promise<{ id: number; email: string; full_name?: string; role?: string }> {
-  const r = await fetch(`${API_BASE}/auth/me`, { headers: authHeaders() });
-  if (!r.ok) throw new Error("Not authenticated");
-  return r.json();
+type Me = { id: number; email: string; full_name?: string; role?: string };
+let meCache: { token: string; at: number; p: Promise<Me> } | null = null;
+
+/** The signed-in user. Shells, menus and pages share one request per page load (cached for 30 s per token). */
+export function me(): Promise<Me> {
+  const token = getToken() || "";
+  if (meCache && meCache.token === token && Date.now() - meCache.at < 30000) return meCache.p;
+  const p = (async () => {
+    const r = await fetch(`${API_BASE}/auth/me`, { headers: authHeaders() });
+    if (!r.ok) throw new Error("Not authenticated");
+    return r.json() as Promise<Me>;
+  })();
+  meCache = { token, at: Date.now(), p };
+  p.catch(() => { if (meCache?.p === p) meCache = null; });
+  return p;
 }
 
 // ----- Event types (Page 2) -----
@@ -536,6 +556,7 @@ export async function updateSlotAssignment(
     crop_data?: unknown;
     rotation?: number;
     filter_data?: unknown;
+    swap?: boolean;
   }
 ) {
   const r = await fetch(`${API_BASE}/slot-assignments/slots/${slotId}`, {
