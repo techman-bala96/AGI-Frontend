@@ -37,19 +37,24 @@ function UploadInner() {
   async function onFiles(list: FileList | null) {
     if (!albumId || !list?.length) return;
     setError("");
-    for (const file of Array.from(list)) {
-      try {
-        const done = await uploadChunked(Number(albumId), file, "photo", (ratio) => {
-          setProgress((p) => ({ ...p, [file.name]: ratio }));
-        });
-        await registerUploadedImage(Number(albumId), { filename: file.name, s3_key: done.key });
-      } catch (e) {
-        const raw = e instanceof Error ? e.message : "";
-        setError(/failed to fetch|network|aborted/i.test(raw)
-          ? "The studio could not reach the server. Check the connection and try again."
-          : raw || `Could not upload ${file.name}`);
+    // Up to four photos go up at once; each is analysed on the server as it lands.
+    const queue = Array.from(list);
+    const worker = async () => {
+      for (let file = queue.shift(); file; file = queue.shift()) {
+        try {
+          const done = await uploadChunked(Number(albumId), file, "photo", (ratio) => {
+            setProgress((p) => ({ ...p, [file!.name]: ratio }));
+          });
+          await registerUploadedImage(Number(albumId), { filename: file.name, s3_key: done.key });
+        } catch (e) {
+          const raw = e instanceof Error ? e.message : "";
+          setError(/failed to fetch|network|aborted/i.test(raw)
+            ? "The studio could not reach the server. Check the connection and try again."
+            : raw || `Could not upload ${file.name}`);
+        }
       }
-    }
+    };
+    await Promise.all(Array.from({ length: Math.min(4, queue.length) }, worker));
     await refresh();
   }
 
@@ -70,10 +75,9 @@ function UploadInner() {
     <FlowShell
       step="upload"
       albumId={albumId}
-      kicker="Step 07 · Album photos"
-      headline="Bring in the *whole* shoot."
-      lede="Each photo is sent in parts. A light preview stays here, and the count updates when the file has landed."
-      onNext={async () => { if (albumId) router.push(hrefFor("photo", albumId)); }}
+      headline="Upload event photos"
+      lede="Add the event photos. Duplicates and blurred frames are set aside, never deleted."
+      onNext={async () => { if (albumId) router.push(hrefFor("fill", albumId)); }}
       meta={`${images.length} photos stored`}
     >
       {error ? <div className="note state-error" role="alert" style={{ marginBottom: 12 }}>{error}</div> : null}
@@ -133,10 +137,6 @@ function UploadInner() {
               ))}
             </div>
           ) : null}
-          <button className="btn primary" type="button" style={{ width: "100%", marginTop: 18, justifyContent: "center" }} disabled={filling || !images.length} onClick={() => void fill()}>
-            <span>{filling ? "Placing photos" : "Place photos into the spreads"}</span>
-          </button>
-          <p className="muted" style={{ fontSize: 12.5, margin: "10px 0 0", lineHeight: 1.5 }}>Auto-fill reads faces and scenes, then fills each window that has a matching photo. Windows it cannot match stay open for you.</p>
         </aside>
       </div>
     </FlowShell>

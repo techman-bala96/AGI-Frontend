@@ -1,9 +1,9 @@
 {
-  "name": "Album Generation Intelligence",
-  "short_name": "Album Generation Intelligence",
+  "name": "Album Intelligence",
+  "short_name": "Album Intelligence",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#14110F",
-  "theme_color": "#14110F",
+  "background_color": "#F7F6F3",
+  "theme_color": "#F7F6F3",
   "icons": [{ "src": "/brand/mark.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
 }

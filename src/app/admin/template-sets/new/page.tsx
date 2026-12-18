@@ -1,139 +1,145 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { AdminShell } from "@/components/thoranam/AdminShell";
 import { FileReportList } from "@/components/thoranam/FileReport";
-import { ApiError, createTemplateSet, type TemplateSet } from "@/lib/api";
-import { TEMPLATE_EVENTS, TEMPLATE_LOOKS, TEMPLATE_ORIENTATIONS, TEMPLATE_SIZES, sizeLabel } from "@/lib/templateCatalog";
+import { createTemplateSet, type TemplateSet } from "@/lib/api";
+import { EVENT_OPTIONS, categoryLabel } from "@/lib/eventCategories";
+import { TEMPLATE_SIZES } from "@/lib/templateCatalog";
 
 export default function NewTemplateSetPage() {
-  const [name, setName] = useState("");
+  const router = useRouter();
+  const [stage, setStage] = useState<0 | 1>(0);
   const [event, setEvent] = useState("wedding");
-  const [look, setLook] = useState("traditional");
+  const [categories, setCategories] = useState<string[]>([]);
+  const [name, setName] = useState("");
   const [orientation, setOrientation] = useState("landscape");
   const [size, setSize] = useState("15x28");
+
+  useEffect(() => {
+    const sp = new URLSearchParams(window.location.search);
+    const ev = (sp.get("event") || "").trim().toLowerCase();
+    const sz = (sp.get("size") || "").trim().toLowerCase();
+    if (ev && EVENT_OPTIONS.some((o) => o.slug === ev)) setEvent(ev);
+    if (sz) setSize(sz);
+  }, []);
   const [files, setFiles] = useState<File[]>([]);
+  const [result, setResult] = useState<TemplateSet | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [result, setResult] = useState<TemplateSet | null>(null);
+  const option = EVENT_OPTIONS.find((e) => e.slug === event) || EVENT_OPTIONS[0];
 
-  function take(list: FileList | File[] | null) {
-    const next = Array.from(list || []);
-    if (!next.length) return;
-    setFiles(next);
-    setResult(null);
-    setError("");
+  function toggle(cat: string) {
+    setCategories((list) => (list.includes(cat) ? list.filter((c) => c !== cat) : [...list, cat]));
   }
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    const psds = files.filter((file) => file.name.toLowerCase().endsWith(".psd"));
-    const zips = files.filter((file) => file.name.toLowerCase().endsWith(".zip"));
-    if (!name.trim()) {
-      setError("Name the set before uploading.");
-      return;
-    }
-    if (!psds.length && !zips.length) {
-      setError("Drop one or more PSD files, or a zip of PSDs.");
-      return;
-    }
-    if (zips.length > 1) {
-      setError("Send one zip. Extra archives were not uploaded.");
-      return;
-    }
+  async function upload() {
     setBusy(true);
     setError("");
     try {
+      const psds = files.filter((f) => /\.psd$/i.test(f.name));
+      const zip = files.find((f) => /\.zip$/i.test(f.name)) || null;
       const created = await createTemplateSet({
-        name: name.trim(),
+        name: name.trim() || `${option.title} templates`,
         event,
-        look,
+        look: "traditional",
         orientation,
         size,
         files: psds,
-        archive: zips[0] || null,
+        archive: zip,
+        categories,
       });
       setResult(created);
-    } catch (err) {
-      setResult(null);
-      setError(err instanceof ApiError ? err.message : "Upload failed");
+      if ((created.files || []).every((f) => f.status === "accepted") && created.files.length) {
+        router.push(`/admin/template-sets/${created.id}/rules`);
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Upload failed");
     } finally {
       setBusy(false);
     }
   }
 
-  const rejected = result ? result.files.filter((file) => file.status !== "accepted") : [];
-
   return (
     <AdminShell
-      kicker="Admin · Upload"
-      title="New template set"
-      lede="A PSD is accepted only when the canvas, 300 dpi, slots and masks all pass. A rejected file is listed with its problems and is not stored as a valid template."
+      title={stage === 0 ? "Event & categories" : "Upload plain PSD templates"}
+      lede={stage === 0 ? "File the new template set under an event and its categories." : "Slots are detected from the PSD, split into pieces and read for placing, rule and edit."}
+      step={stage}
     >
-      <form className="card pad" onSubmit={submit} style={{ display: "grid", gap: 12, marginBottom: 18 }}>
-        <label className="admin-field">
-          Name
-          <input aria-label="Set name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Mandap evening" />
-        </label>
-        <div className="admin-filters">
-          <label className="admin-field">Event
-            <select aria-label="Event" value={event} onChange={(e) => setEvent(e.target.value)}>
-              {TEMPLATE_EVENTS.map((item) => <option key={item.slug} value={item.slug}>{item.title}</option>)}
-            </select>
-          </label>
-          <label className="admin-field">Look
-            <select aria-label="Look" value={look} onChange={(e) => setLook(e.target.value)}>
-              {TEMPLATE_LOOKS.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
-            </select>
-          </label>
-          <label className="admin-field">Orientation
-            <select aria-label="Orientation" value={orientation} onChange={(e) => setOrientation(e.target.value)}>
-              {TEMPLATE_ORIENTATIONS.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
-            </select>
-          </label>
-          <label className="admin-field">Size
-            <select aria-label="Size" value={size} onChange={(e) => setSize(e.target.value)}>
-              {TEMPLATE_SIZES.map((item) => <option key={item} value={item}>{sizeLabel(item)}</option>)}
-            </select>
-          </label>
-        </div>
-        <label
-          className="drop"
-          onDragOver={(e) => e.preventDefault()}
-          onDrop={(e) => { e.preventDefault(); take(e.dataTransfer.files); }}
-        >
-          <div style={{ fontWeight: 600 }}>Drop PSDs or one zip</div>
-          <div className="muted">{files.length ? files.map((file) => file.name).join(", ") : "Nothing chosen yet"}</div>
-          <input type="file" accept=".psd,.zip,application/zip,application/octet-stream" multiple hidden onChange={(e) => take(e.target.files)} />
-        </label>
-        {error ? <div className="note" data-testid="upload-error">{error}</div> : null}
-        <button className="btn warm" type="submit" disabled={busy} data-testid="upload-submit">
-          <span>{busy ? "Reading the PSDs…" : "Upload and check"}</span>
-        </button>
-      </form>
-      {result ? (
-        <section data-testid="upload-report">
-          <div className="sec-h">
-            <h2 className="h2">{result.name}</h2>
-            <span className={`chip ${rejected.length ? "req" : "ok"}`}>
-              {result.accepted ?? result.files.filter((file) => file.status === "accepted").length} accepted
-              {" · "}
-              {result.rejected ?? rejected.length} rejected
-              {" · "}
-              {result.status}
-            </span>
-          </div>
-          {rejected.length ? (
-            <div className="note" style={{ marginBottom: 14 }} data-testid="reject-note">
-              {rejected.length} file{rejected.length === 1 ? "" : "s"} rejected. {rejected.map((file) => file.filename).join(", ")} {rejected.length === 1 ? "is" : "are"} not stored as a valid template. Publish stays off until every file is accepted.
+      {error ? <div className="c-note err" style={{ marginBottom: 16 }}>{error}</div> : null}
+      {stage === 0 ? (
+        <div className="c-grid" style={{ gap: 26 }}>
+          <section>
+            <h2 className="c-section-title">Event</h2>
+            <div className="c-grid four">
+              {EVENT_OPTIONS.map((o) => (
+                <button key={o.slug} type="button" className={"c-tile" + (o.slug === event ? " on" : "")} onClick={() => { setEvent(o.slug); setCategories([]); }}>
+                  <b>{o.title}</b>
+                  <small>{o.categories.length} categories</small>
+                </button>
+              ))}
             </div>
-          ) : (
-            <div className="note" style={{ marginBottom: 14 }}>Every file was accepted. The set is still a draft until you publish it.</div>
-          )}
-          <FileReportList files={result.files} />
-          <a className="btn primary" href={`/admin/template-sets/${result.id}`} style={{ marginTop: 16 }}>Open the set</a>
-        </section>
-      ) : null}
+          </section>
+          <section>
+            <h2 className="c-section-title">Categories</h2>
+            <div className="c-chips">
+              {option.categories.map((c) => (
+                <button key={c} type="button" className={"c-chip" + (categories.includes(c) ? " on" : "")} onClick={() => toggle(c)}>{categoryLabel(c)}</button>
+              ))}
+            </div>
+          </section>
+          <div className="c-actions">
+            <button className="c-btn solid" type="button" onClick={() => setStage(1)}>Continue to upload</button>
+          </div>
+        </div>
+      ) : (
+        <div className="c-grid" style={{ gap: 20, maxWidth: 880 }}>
+          <div className="c-card">
+            <div className="c-grid three" style={{ gap: 14 }}>
+              <label className="c-field" style={{ gridColumn: "span 3" }}>
+                <span>Set name</span>
+                <input className="c-input" value={name} onChange={(e) => setName(e.target.value)} placeholder={`${option.title} templates`} />
+              </label>
+              <label className="c-field">
+                <span>Orientation</span>
+                <select className="c-select" value={orientation} onChange={(e) => setOrientation(e.target.value)}>
+                  <option value="landscape">Landscape</option>
+                  <option value="portrait">Portrait</option>
+                </select>
+              </label>
+              <label className="c-field">
+                <span>Sheet size (in)</span>
+                <select className="c-select" value={size} onChange={(e) => setSize(e.target.value)}>
+                  {TEMPLATE_SIZES.map((s) => <option key={s} value={s}>{s.replace("x", " × ")}</option>)}
+                </select>
+              </label>
+              <div className="c-field">
+                <span>Filed under</span>
+                <div style={{ paddingTop: 8 }}>{[option.title, ...categories.map(categoryLabel)].join(" · ")}</div>
+              </div>
+            </div>
+          </div>
+          <label className="c-drop">
+            <b>{files.length ? `${files.length} file${files.length > 1 ? "s" : ""} selected` : "Choose PSD files or one zip"}</b>
+            <span>{files.length ? files.map((f) => f.name).join(", ") : "Plain templates at 300 dpi"}</span>
+            <input type="file" multiple accept=".psd,.zip" hidden onChange={(e) => setFiles(Array.from(e.target.files || []))} />
+          </label>
+          <div className="c-actions">
+            <button className="c-btn ghost" type="button" onClick={() => setStage(0)}>Back</button>
+            <button className="c-btn solid" type="button" disabled={busy || files.length === 0} onClick={() => void upload()}>{busy ? "Checking…" : "Upload and detect slots"}</button>
+          </div>
+          {result ? (
+            <div className="c-grid" style={{ gap: 12 }}>
+              <div className="c-actions">
+                <span className="c-muted">{result.files.filter((f) => f.status === "accepted").length} accepted · {result.files.filter((f) => f.status !== "accepted").length} need a fix</span>
+                <a className="c-btn sm" href={`/admin/template-sets/${result.id}/rules`}>Verify slot info</a>
+              </div>
+              <FileReportList files={result.files} />
+            </div>
+          ) : null}
+        </div>
+      )}
     </AdminShell>
   );
 }

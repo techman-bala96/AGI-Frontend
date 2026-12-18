@@ -27,7 +27,7 @@ export function AuthThumb({ url, alt, className = "thumb" }: { url: string | nul
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
   }, [url]);
-  if (!src) return <div className={`${className} empty`} aria-hidden>{url ? "Loading" : "Preview not available"}</div>;
+  if (!src) return <div className={`${className} empty`} aria-hidden />;
   // eslint-disable-next-line @next/next/no-img-element
   return <img className={className} src={src} alt={alt} />;
 }
@@ -55,14 +55,14 @@ export function FileReportList({
                 {file.canvas_width && file.canvas_height ? <span className="chip mono">{file.canvas_width}×{file.canvas_height}</span> : null}
               </div>
               <h3 style={{ margin: "8px 0 4px", fontSize: 16 }}>{file.filename}</h3>
-              {accepted ? <p className="muted" style={{ margin: 0 }}>Stored as a template in this set.</p> : (
+              {accepted ? null : (
                 <div>
-                  <p className="muted" style={{ margin: "0 0 6px" }}>Not stored as a valid template.</p>
+                  
                   {file.problems.length ? (
                     <ul className="problems">
                       {file.problems.map((problem) => <li key={problem}>{problem}</li>)}
                     </ul>
-                  ) : <p className="muted">The file was rejected, and the report did not include a problem line.</p>}
+                  ) : null}
                 </div>
               )}
               {onReplace && file.id != null ? (

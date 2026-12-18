@@ -23,8 +23,8 @@ const nextConfig: NextConfig = {
   devIndicators: false,
   // Self-contained server bundle for hosts without node_modules (NEXT_OUTPUT=standalone).
   ...(process.env.NEXT_OUTPUT === "standalone" ? { output: "standalone" as const } : {}),
-  // API calls can wait on the template catalog's first build; allow up to 4 minutes through the proxy.
-  experimental: { proxyTimeout: 240000 },
+    // Plain PSD sets are large (200–400 MB per sheet): let them through the proxy and give slot detection time.
+  experimental: { proxyTimeout: 900000, proxyClientMaxBodySize: "2gb" },
   poweredByHeader: false,
   productionBrowserSourceMaps: false,
   generateEtags: false,

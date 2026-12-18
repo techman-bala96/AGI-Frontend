@@ -10,12 +10,21 @@ export function mediaUrl(url?: string | null): string {
   return `${origin}${url.startsWith("/") ? url : `/${url}`}`;
 }
 
+/** An upload URL the API hands back, as a same-origin path when it points at this API (the page only talks to its own origin). */
+export function sameOrigin(url: string): string {
+  try {
+    const u = new URL(url, typeof window === "undefined" ? "http://localhost" : window.location.href);
+    if (u.pathname.startsWith("/api/v1/")) return u.pathname + u.search;
+  } catch {}
+  return url;
+}
+
 function getToken(): string | null {
   if (typeof window === "undefined") return null;
   return localStorage.getItem("album_builder_token");
 }
 
-function authHeaders(): Record<string, string> {
+export function authHeaders(): Record<string, string> {
   const t = getToken();
   const fp = typeof window === "undefined" ? "" : deviceFingerprint();
   return { ...(t ? { Authorization: `Bearer ${t}` } : {}), ...(fp ? { "X-Client-Fp": fp } : {}) };
@@ -130,10 +139,21 @@ export const activityApi = {
   },
 };
 
-export async function me(): Promise<{ id: number; email: string; full_name?: string; role?: string }> {
-  const r = await fetch(`${API_BASE}/auth/me`, { headers: authHeaders() });
-  if (!r.ok) throw new Error("Not authenticated");
-  return r.json();
+type Me = { id: number; email: string; full_name?: string; role?: string };
+let meCache: { token: string; at: number; p: Promise<Me> } | null = null;
+
+/** The signed-in user. Shells, menus and pages share one request per page load (cached for 30 s per token). */
+export function me(): Promise<Me> {
+  const token = getToken() || "";
+  if (meCache && meCache.token === token && Date.now() - meCache.at < 30000) return meCache.p;
+  const p = (async () => {
+    const r = await fetch(`${API_BASE}/auth/me`, { headers: authHeaders() });
+    if (!r.ok) throw new Error("Not authenticated");
+    return r.json() as Promise<Me>;
+  })();
+  meCache = { token, at: Date.now(), p };
+  p.catch(() => { if (meCache?.p === p) meCache = null; });
+  return p;
 }
 
 // ----- Event types (Page 2) -----
@@ -536,6 +556,7 @@ export async function updateSlotAssignment(
     crop_data?: unknown;
     rotation?: number;
     filter_data?: unknown;
+    swap?: boolean;
   }
 ) {
   const r = await fetch(`${API_BASE}/slot-assignments/slots/${slotId}`, {
@@ -805,6 +826,9 @@ export type TemplateSet = {
   look: string;
   orientation: string;
   size: string;
+  categories?: string[];
+  visibility?: string;
+  owner_user_id?: number | null;
   created_by: number | null;
   created_at: string | null;
   published_at: string | null;
@@ -858,8 +882,10 @@ export async function createTemplateSet(input: {
   size: string;
   files: File[];
   archive?: File | null;
+  categories?: string[];
 }): Promise<TemplateSet> {
   const body = new FormData();
+  body.set("categories", (input.categories || []).join(","));
   body.set("name", input.name);
   body.set("event", input.event);
   body.set("look", input.look);
@@ -930,9 +956,12 @@ export type SlotRuleValues = {
 export type SlotRuleView = {
   slot_name: string;
   highlight: { x_pct: number; y_pct: number; w_pct: number; h_pct: number };
+  /** Visible part of the slot (own shape minus layers drawn above it), SVG path in canvas percent. */
+  visible?: { path: string; stack: number; hidden: boolean; outline?: string; shown?: string };
   read_from: string;
   effective: SlotRuleValues;
   field_sources: Record<string, string>;
+  layer_info?: LayerInfoView;
 };
 
 export type SlotRuleFile = {
@@ -959,6 +988,7 @@ export type SlotRulesDocument = {
     pose_types: string[];
     treatments: string[];
   };
+  layer_info_vocabulary?: LayerInfoVocabulary;
   extra_subject_tags: string[];
   files: SlotRuleFile[];
   problems: string[];
@@ -1059,4 +1089,137 @@ export async function listRenderJobs(albumId: number) {
   return r.json() as Promise<
     Array<{ id: number; status: string; error_message?: string | null; output_pdf_url?: string | null }>
   >;
+}
+
+export type LayerInfoError = { field: string; message: string };
+export type LayerInfoRule = {
+  text: string;
+  none: boolean;
+  people: Array<{ role: string; relation: string | null }>;
+  objects: string[];
+  count: { min: number; max: number | null } | null;
+};
+export type LayerInfo = {
+  has_info: boolean;
+  base_name: string;
+  info_text: string | null;
+  placing: string | null;
+  rule: LayerInfoRule | null;
+  edit: { text: string; preset: string } | null;
+  canonical: string | null;
+  fields?: { placing: string | null; rule: string | null; edit: string | null };
+  errors: LayerInfoError[];
+  valid: boolean;
+  edited_at?: string;
+};
+export type LayerInfoView = {
+  psd: LayerInfo;
+  template_override: LayerInfo | null;
+  album_override: LayerInfo | null;
+  effective: LayerInfo;
+  source: "psd" | "template" | "album" | "none";
+};
+export type LayerInfoVocabulary = { roles: Array<{ key: string; label: string }>; edits: string[]; format: string };
+
+export class LayerInfoInvalid extends Error {
+  errors: LayerInfoError[];
+  constructor(errors: LayerInfoError[]) {
+    super(errors.map((e) => e.message).join(" "));
+    this.errors = errors;
+  }
+}
+
+/** Admin: change placing / rule / edit for one template slot. Applies to every album made from the set. */
+export async function saveSlotLayerInfo(
+  setId: number,
+  fileId: number,
+  slotName: string,
+  body: { placing?: string | null; rule?: string | null; edit?: string | null; reset?: boolean }
+): Promise<{ slot_name: string; version: number; layer_info: LayerInfoView }> {
+  const r = await fetch(
+    `${API_BASE}/admin/template-sets/${setId}/templates/${fileId}/slots/${encodeURIComponent(slotName)}/layer-info`,
+    { method: "PUT", headers: { "Content-Type": "application/json", ...authHeaders() }, body: JSON.stringify(body) }
+  );
+  if (r.status === 422) {
+    const data = await r.json().catch(() => null);
+    const errors = data?.detail?.errors;
+    if (Array.isArray(errors)) throw new LayerInfoInvalid(errors);
+  }
+  if (!r.ok) await readError(r);
+  return r.json();
+}
+
+
+/** Admin: file a set under an event and its categories. */
+export async function updateTemplateSetTags(setId: number, event: string, categories: string[]): Promise<TemplateSet> {
+  const r = await fetch(`${API_BASE}/admin/template-sets/${setId}/tags`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...authHeaders() },
+    body: JSON.stringify({ event, categories }),
+  });
+  if (!r.ok) await readError(r);
+  return r.json();
+}
+
+/** Ready sets for an event: admin sets plus this user's own private sets. Sets sharing more chosen categories come first. */
+export async function listReadyTemplateSets(event: string, categories: string[] = []): Promise<TemplateSet[]> {
+  const params = new URLSearchParams({ event, categories: categories.join(",") });
+  const r = await fetch(`${API_BASE}/template-sets/ready?${params}`, { headers: authHeaders() });
+  if (!r.ok) await readError(r);
+  return r.json();
+}
+
+/** Slot shapes and slot info of a ready set (user flow). */
+export async function getSetSlotLayout(setId: number): Promise<SlotRulesDocument> {
+  const r = await fetch(`${API_BASE}/template-sets/${setId}/slots`, { headers: authHeaders() });
+  if (!r.ok) await readError(r);
+  return r.json();
+}
+
+export type AlbumLayerInfoView = { slot_id: number; slot_name: string; template: LayerInfo; album_override: LayerInfo | null; effective: LayerInfo; source: "template" | "album" | "none" };
+
+/** In the panel's shape: template value as the base, album edit on top. */
+export function albumViewToPanel(v: AlbumLayerInfoView): LayerInfoView {
+  return { psd: v.template, template_override: null, album_override: v.album_override, effective: v.effective, source: v.source === "template" ? "psd" : v.source };
+}
+
+export async function getAlbumSlotLayerInfo(albumId: number, slotId: number): Promise<AlbumLayerInfoView> {
+  const r = await fetch(`${API_BASE}/albums/${albumId}/slots/${slotId}/layer-info`, { headers: authHeaders() });
+  if (!r.ok) await readError(r);
+  return r.json();
+}
+
+/** Change placing / rule / edit for this album only. */
+export async function saveAlbumSlotLayerInfo(
+  albumId: number,
+  slotId: number,
+  body: { placing?: string | null; rule?: string | null; edit?: string | null; reset?: boolean }
+): Promise<AlbumLayerInfoView> {
+  const r = await fetch(`${API_BASE}/albums/${albumId}/slots/${slotId}/layer-info`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...authHeaders() },
+    body: JSON.stringify(body),
+  });
+  if (r.status === 422) {
+    const data = await r.json().catch(() => null);
+    const errors = data?.detail?.errors;
+    if (Array.isArray(errors)) throw new LayerInfoInvalid(errors);
+  }
+  if (!r.ok) await readError(r);
+  return r.json();
+}
+
+/** Any signed-in user: upload PSDs as a new set. Admin sets are global; a user's set is private to them. */
+export async function createMyTemplateSet(input: {
+  name: string; event: string; categories?: string[]; files?: File[]; design?: unknown;
+}): Promise<TemplateSet> {
+  const body = new FormData();
+  body.set("name", input.name);
+  body.set("event", input.event);
+  body.set("categories", (input.categories || []).join(","));
+  for (const file of input.files || []) body.append("files", file);
+  if (input.design) body.set("design", JSON.stringify(input.design));
+  const r = await fetch(`${API_BASE}/template-sets/mine`, { method: "POST", headers: authHeaders(), body });
+  if (!r.ok) await readError(r);
+  return r.json();
 }

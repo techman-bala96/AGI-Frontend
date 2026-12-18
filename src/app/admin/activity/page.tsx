@@ -13,7 +13,7 @@ const CATEGORIES = [
   { key: "action", label: "Actions" },
   { key: "client", label: "In-app events" },
   { key: "visit", label: "Visits" },
-  { key: "bot", label: "Bot / AI attempts" },
+  { key: "bot", label: "Automated access attempts" },
   { key: "security", label: "Security" },
 ];
 

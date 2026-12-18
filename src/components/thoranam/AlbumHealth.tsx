@@ -2,7 +2,7 @@
 
 import type { AlbumSheet } from "@/lib/api";
 import { hrefFor } from "@/lib/flow";
-import { briefOf, roleName, slotTitle } from "@/lib/review/slotInfo";
+import { subjectOf } from "@/lib/albumChecks";
 
 type Props = {
   albumId: string;
@@ -35,7 +35,7 @@ export function AlbumHealth({ albumId, status, sheets, problems = [] }: Props) {
         ? "Auto-fill could not finish this album"
         : `${all.length - filled} windows still need a photo`;
   const lede = all.length === 0
-    ? "Choose a template in Gambits and place the photos. The spreads appear here."
+    ? "Choose a template and place your photos. Your spreads will appear here."
     : complete
       ? "The album is ready for print files. Check each spread once in the review before you render."
       : `Auto-fill placed ${filled} of ${all.length} photos. It leaves a window open rather than place a photo that does not match its brief. Place the rest by hand in the review, spread by spread.`;
@@ -72,9 +72,7 @@ export function AlbumHealth({ albumId, status, sheets, problems = [] }: Props) {
                   <b>Spread {String(row.index + 1).padStart(2, "0")}</b>
                   <span className="health-slots">
                     {row.open.map((slot) => {
-                      const brief = briefOf(slot.instructions);
-                      const who = (brief.must_include_roles || []).map(roleName).join(", ");
-                      return <span key={slot.id}>{slotTitle(slot.slot_id_in_layout, brief)}{who ? <em> · {who}</em> : null}</span>;
+                      return <span key={slot.id}>{subjectOf(slot) || "Photo window"}</span>;
                     })}
                   </span>
                   <i aria-hidden>→</i>

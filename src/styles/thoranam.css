@@ -1,4 +1,4 @@
-/* ===== Album Generation Intelligence — "Thoranam" design system (sample) ===== */
+/* ===== Album Intelligence — "Thoranam" design system (sample) ===== */
 /* Fonts are loaded by next/font and exposed as --font-serif / --font-sans / --font-mono. */
 :root{
   --ink:#14110F; --ink2:#1B1714; --ink3:#241F1B; --ink4:#2F2924;
@@ -188,7 +188,7 @@ h2.h2{font-family:var(--serif);font-weight:400;font-size:clamp(26px,2.6vw,36px);
 .mix{display:flex;align-items:center;gap:12px;margin-top:14px;font-size:12.5px;color:var(--muted)}
 .mix .bar{flex:1}
 
-/* ===== 04 gambits ===== */
+/* ===== 04 template sets ===== */
 .filters{display:grid;grid-template-columns:auto auto auto auto;gap:12px;align-items:stretch;margin-bottom:24px}
 .fstep{border:1px solid var(--line);border-radius:16px;padding:12px 14px;background:rgba(243,238,230,.02)}
 .fstep .fl{font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-bottom:8px;display:flex;gap:8px;align-items:center}
@@ -738,3 +738,18 @@ nextjs-portal,[data-nextjs-dev-tools-button],#next-logo{display:none!important}
   .bound{transform:none}
   .open-leaf{min-height:180px}
 }
+
+/* Slot info (placing / rule / edit from the PSD layer name) */
+.rule-side{display:grid;gap:14px;align-content:start}
+.slot-info{display:grid;gap:8px}
+.slot-info-row{display:grid;grid-template-columns:72px minmax(0,1fr);gap:10px;align-items:baseline;font-size:14px}
+.slot-info-key{font-family:var(--mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.slot-info-val{color:var(--paper);font-weight:600;word-break:break-word}
+.slot-info-val.empty{color:var(--muted);font-weight:400}
+.slot-info-layer{margin:0;font-size:12px;color:var(--muted);font-family:var(--mono);word-break:break-word}
+.slot-info-people{display:flex;flex-wrap:wrap;gap:6px}
+.slot-info-form{display:grid;gap:12px;margin-top:6px}
+.slot-info-form input,.slot-info-form select{width:100%;border-radius:10px;border:1px solid var(--line2);background:var(--ink2);color:var(--paper);padding:8px 10px;font:inherit}
+.slot-info-term{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center;margin-top:6px}
+.slot-info-count{display:grid;grid-template-columns:auto 72px auto 90px;gap:8px;align-items:center;margin-top:8px;font-size:13px;color:var(--muted)}
+.slot-info-error{margin:4px 0 0;color:#FFB4A8;font-size:12.5px}
