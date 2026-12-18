@@ -87,8 +87,19 @@ export type TimelineShot = {
   chapter_number: string;
   chapter_label: string;
   slow_mo: boolean;
+  speed?: number;
+  transition?: string | null;
+  clip_duration_s?: number;
   included: boolean;
   thumb_url: string;
+};
+
+export type DirectorSettings = {
+  letterbox: boolean;
+  grade_intensity: "natural" | "cinematic" | "rich_film";
+  music_volume: number | null;
+  original_audio_volume: number | null;
+  export_quality: "720p" | "1080p";
 };
 
 export type VideoProject = {
@@ -102,6 +113,7 @@ export type VideoProject = {
   aspect_ratio: string;
   music_id: string;
   custom_music_name?: string | null;
+  director?: DirectorSettings;
   album_id?: number | null;
   status: "draft" | "importing" | "analyzing" | "rendering" | "ready" | "error";
   progress: number;
@@ -248,7 +260,17 @@ export async function updateTimeline(
     aspect_ratio?: string;
     music_id?: string;
     shot_order?: string[];
-    shots?: { shot_id: string; slow_mo?: boolean; included?: boolean; chapter_label?: string }[];
+    shots?: {
+      shot_id: string;
+      slow_mo?: boolean;
+      included?: boolean;
+      chapter_label?: string;
+      start_s?: number;
+      end_s?: number;
+      speed?: number;
+      transition?: string;
+    }[];
+    director?: Partial<DirectorSettings>;
     rerender?: boolean;
   }
 ): Promise<VideoProject> {

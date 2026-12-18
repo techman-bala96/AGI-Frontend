@@ -19,6 +19,7 @@ import {
   uploadRawFootage,
   vsMediaUrl,
   type TimelineShot,
+  type DirectorSettings,
   type VideoProject,
   type VideoStudioMeta,
 } from "@/lib/videoStudioApi";
@@ -68,6 +69,14 @@ export default function VideoStudioPage() {
   // Editable timeline mirror
   const [shots, setShots] = useState<TimelineShot[]>([]);
   const [timelineDirty, setTimelineDirty] = useState(false);
+  const [directorOpen, setDirectorOpen] = useState(false);
+  const [director, setDirector] = useState<DirectorSettings>({
+    letterbox: false,
+    grade_intensity: "cinematic",
+    music_volume: null,
+    original_audio_volume: null,
+    export_quality: "720p",
+  });
 
   useEffect(() => {
     getVideoStudioMeta()
@@ -88,6 +97,7 @@ export default function VideoStudioPage() {
         setProject(fresh);
         if (fresh.timeline?.shots?.length && !timelineDirty) {
           setShots(fresh.timeline.shots);
+          if (fresh.director) setDirector(fresh.director);
         }
         if (fresh.status === "ready") {
           setOkMsg("Your Album Intelligence film is ready to preview and download.");
@@ -114,6 +124,7 @@ export default function VideoStudioPage() {
     setAspectRatio(p.aspect_ratio);
     setMusicId(p.music_id);
     setShots(p.timeline?.shots || []);
+    if (p.director) setDirector(p.director);
     setTimelineDirty(false);
     setErrorMsg(p.error || null);
     setOkMsg(null);
@@ -279,9 +290,15 @@ export default function VideoStudioPage() {
         aspect_ratio: aspectRatio,
         music_id: musicId,
         shot_order: shots.map((s) => s.shot_id),
+        director,
         shots: shots.map((s) => ({
           shot_id: s.shot_id,
           slow_mo: s.slow_mo,
+          chapter_label: s.chapter_label,
+          start_s: s.start_s,
+          end_s: s.end_s,
+          speed: s.speed ?? (s.slow_mo ? 0.68 : 1),
+          transition: s.transition || "auto",
           included: s.included,
         })),
         rerender: true,
@@ -743,6 +760,123 @@ export default function VideoStudioPage() {
               ) : null}
             </section>
 
+
+            <section className="vs-card vs-director">
+              <button
+                type="button"
+                className="vs-director-toggle"
+                aria-expanded={directorOpen}
+                onClick={() => setDirectorOpen((v) => !v)}
+              >
+                <span>
+                  <b>Director Controls</b>
+                  <small>Letterbox, colour grade, audio mix &amp; export quality</small>
+                </span>
+                <span aria-hidden="true">{directorOpen ? "−" : "+"}</span>
+              </button>
+              {directorOpen ? (
+                <div className="vs-director-body">
+                  <label className="vs-switch-row">
+                    <input
+                      type="checkbox"
+                      checked={director.letterbox}
+                      onChange={(e) => {
+                        setDirector((d) => ({ ...d, letterbox: e.target.checked }));
+                        setTimelineDirty(true);
+                      }}
+                    />
+                    <span>2.35:1 Cinema Letterbox Bars</span>
+                  </label>
+
+                  <div className="vs-field">
+                    <label>Colour Grade Intensity</label>
+                    <div className="vs-pills" style={{ marginBottom: 0 }}>
+                      {([
+                        ["natural", "Natural"],
+                        ["cinematic", "Cinematic"],
+                        ["rich_film", "Rich Film"],
+                      ] as const).map(([id, label]) => (
+                        <button
+                          key={id}
+                          type="button"
+                          className={"vs-pill " + (director.grade_intensity === id ? "active" : "")}
+                          onClick={() => {
+                            setDirector((d) => ({ ...d, grade_intensity: id }));
+                            setTimelineDirty(true);
+                          }}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <label className="vs-slider">
+                    <span>Music Volume <b>{director.music_volume ?? "Auto"}{director.music_volume != null ? "%" : ""}</b></span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={director.music_volume ?? 80}
+                      onChange={(e) => {
+                        setDirector((d) => ({ ...d, music_volume: Number(e.target.value) }));
+                        setTimelineDirty(true);
+                      }}
+                    />
+                  </label>
+                  <label className="vs-slider">
+                    <span>Original Ceremony Audio <b>{director.original_audio_volume ?? "Auto"}{director.original_audio_volume != null ? "%" : ""}</b></span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={director.original_audio_volume ?? 20}
+                      onChange={(e) => {
+                        setDirector((d) => ({ ...d, original_audio_volume: Number(e.target.value) }));
+                        setTimelineDirty(true);
+                      }}
+                    />
+                  </label>
+
+                  <div className="vs-field">
+                    <label>Export Quality</label>
+                    <div className="vs-choice-grid" style={{ gridTemplateColumns: "1fr 1fr", marginBottom: 0 }}>
+                      {([
+                        ["720p", "Fast Preview"],
+                        ["1080p", "Full HD Studio Master"],
+                      ] as const).map(([id, label]) => (
+                        <button
+                          key={id}
+                          type="button"
+                          className={"vs-choice " + (director.export_quality === id ? "active" : "")}
+                          onClick={() => {
+                            setDirector((d) => ({ ...d, export_quality: id }));
+                            setTimelineDirty(true);
+                          }}
+                        >
+                          <strong>{id}</strong>
+                          <span>{label}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {project && shots.length > 0 ? (
+                    <button
+                      type="button"
+                      className="vs-btn primary"
+                      disabled={isBusy}
+                      onClick={() => void handleApplyEditsAndRerender()}
+                    >
+                      Apply Director Settings &amp; Re-Render
+                    </button>
+                  ) : (
+                    <p className="vs-sub" style={{ margin: 0 }}>Generate a film first, then fine-tune the director settings.</p>
+                  )}
+                </div>
+              ) : null}
+            </section>
+
             {/* Step 5: Interactive Shot Timeline */}
             {shots.length > 0 ? (
               <section className="vs-card">
@@ -762,9 +896,19 @@ export default function VideoStudioPage() {
                     <div key={shot.shot_id} className={`vs-shot-card ${shot.included ? "" : "excluded"}`}>
                       <img className="vs-clip-thumb" src={vsMediaUrl(shot.thumb_url)} alt={shot.chapter_label} />
                       <div className="vs-clip-meta">
-                        <b>
-                          {shot.chapter_number} · {shot.chapter_label}
-                        </b>
+                        <label className="vs-chapter-edit">
+                          <span>{shot.chapter_number} ·</span>
+                          <input
+                            className="vs-input vs-chapter-input"
+                            value={shot.chapter_label}
+                            aria-label={"Chapter title for shot " + (idx + 1)}
+                            onChange={(e) => {
+                              const v = e.target.value;
+                              setShots((prev) => prev.map((x) => (x.shot_id === shot.shot_id ? { ...x, chapter_label: v } : x)));
+                              setTimelineDirty(true);
+                            }}
+                          />
+                        </label>
                         <small>
                           {shot.clip_name} · {shot.duration_s}s
                           {shot.face_count > 0 ? ` · ${Math.round(shot.face_count)} face(s)` : ""}
@@ -803,6 +947,73 @@ export default function VideoStudioPage() {
                         >
                           {shot.included ? "Skip" : "Restore"}
                         </button>
+                      </div>
+                      <div className="vs-pro-row">
+                        <label>
+                          <span>Trim start</span>
+                          <input
+                            className="vs-input"
+                            type="number"
+                            min={0}
+                            step={0.1}
+                            value={shot.start_s}
+                            onChange={(e) => {
+                              const v = Number(e.target.value);
+                              setShots((prev) => prev.map((x) => (x.shot_id === shot.shot_id ? { ...x, start_s: v, duration_s: Math.max(0, x.end_s - v) } : x)));
+                              setTimelineDirty(true);
+                            }}
+                          />
+                        </label>
+                        <label>
+                          <span>Trim end</span>
+                          <input
+                            className="vs-input"
+                            type="number"
+                            min={0}
+                            step={0.1}
+                            max={shot.clip_duration_s || undefined}
+                            value={shot.end_s}
+                            onChange={(e) => {
+                              const v = Number(e.target.value);
+                              setShots((prev) => prev.map((x) => (x.shot_id === shot.shot_id ? { ...x, end_s: v, duration_s: Math.max(0, v - x.start_s) } : x)));
+                              setTimelineDirty(true);
+                            }}
+                          />
+                        </label>
+                        <label>
+                          <span>Speed</span>
+                          <select
+                            className="vs-input"
+                            value={String(shot.speed ?? (shot.slow_mo ? 0.68 : 1))}
+                            onChange={(e) => {
+                              const v = Number(e.target.value);
+                              setShots((prev) => prev.map((x) => (x.shot_id === shot.shot_id ? { ...x, speed: v, slow_mo: v < 1 } : x)));
+                              setTimelineDirty(true);
+                            }}
+                          >
+                            <option value="0.5">0.5× Slow-Mo</option>
+                            <option value="0.68">0.68× Cinema</option>
+                            <option value="1">1× Normal</option>
+                          </select>
+                        </label>
+                        <label>
+                          <span>Transition</span>
+                          <select
+                            className="vs-input"
+                            value={shot.transition || "auto"}
+                            onChange={(e) => {
+                              const v = e.target.value;
+                              setShots((prev) => prev.map((x) => (x.shot_id === shot.shot_id ? { ...x, transition: v === "auto" ? null : v } : x)));
+                              setTimelineDirty(true);
+                            }}
+                          >
+                            <option value="auto">Theme</option>
+                            <option value="dissolve">Dissolve</option>
+                            <option value="warm_light_leak">Warm light-leak</option>
+                            <option value="film_fade">Film fade</option>
+                            <option value="clean_cut">Clean cut</option>
+                          </select>
+                        </label>
                       </div>
                     </div>
                   ))}
