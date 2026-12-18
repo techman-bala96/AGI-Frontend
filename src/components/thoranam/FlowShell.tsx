@@ -106,6 +106,7 @@ export function FlowShell({
           </ol>
           <div className="c-rail-foot">
             {role === "ADMIN" ? <Link href="/admin/template-sets">Template admin</Link> : null}
+            <Link href="/video-studio">Video Studio</Link>
             <Link href="/dashboard">All albums</Link>
           </div>
         </aside>
@@ -119,6 +120,7 @@ export function FlowShell({
             </span>
           ) : <span className="c-crumb"><b>Albums</b></span>}
           <span className="sp" />
+          <Link href="/video-studio" className="c-btn sm" style={{ marginRight: 6 }}>Video Studio</Link>
           <AccountMenu />
         </header>
         <main className="c-page" id="studio-page" tabIndex={-1}>

@@ -46,6 +46,7 @@ export default function Dashboard() {
     <FlowShell step="studio" headline="Albums" lede="Start a new album or continue one in progress.">
       <div className="c-actions" style={{ marginBottom: 28 }}>
         <button className="c-btn solid" type="button" onClick={() => router.push("/events")}>New album</button>
+        <button className="c-btn" type="button" onClick={() => router.push("/video-studio")}>Video Studio</button>
         <button className="c-btn" type="button" onClick={() => router.push("/template-editor")}>Create a template</button>
         {admin ? <button className="c-btn" type="button" onClick={() => router.push("/admin/template-sets/new")}>Upload template set</button> : null}
       </div>
