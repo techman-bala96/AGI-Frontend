@@ -1,0 +1,3 @@
+# Confidential test build: no crawling, indexing or AI use of any kind.
+User-agent: *
+Disallow: /

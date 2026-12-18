@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { login, register } from "@/lib/api";
-import { FannedSheets } from "@/components/thoranam/Mark";
+import { Lockup } from "@/components/thoranam/Mark";
 
 export default function SignupPage() {
   const router = useRouter();
@@ -30,21 +30,19 @@ export default function SignupPage() {
   }
 
   return (
-    <div className="app" style={{ gridTemplateColumns: "1fr" }}>
-      <main className="page" style={{ maxWidth: 460, margin: "8vh auto" }}>
-        <div className="lockup" style={{ marginBottom: 28 }}>
-          <span className="mark"><FannedSheets /></span>
-          <span className="wm">Album Generation<br /><i>Intelligence</i></span>
-        </div>
-        <h1 className="h" style={{ fontSize: 56 }}>Create your studio.</h1>
-        <form onSubmit={onSubmit} className="card pad" style={{ display: "grid", gap: 12 }}>
-          <label>Name<input className="input" style={{ width: "100%", color: "var(--paper)" }} value={fullName} onChange={(e) => setFullName(e.target.value)} /></label>
-          <label>Email<input className="input" style={{ width: "100%", color: "var(--paper)" }} type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></label>
-          <label>Password<input className="input" style={{ width: "100%", color: "var(--paper)" }} type="password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8} /></label>
-          {error ? <p className="note">{error}</p> : null}
-          <button className="btn primary" type="submit" disabled={loading}><span>{loading ? "Creating…" : "Create account"}</span></button>
-          <a href="/login" className="muted">Already have an account</a>
+    <div className="c-auth">
+      <main className="c-auth-card">
+        <Lockup href="/" />
+        <h1 className="h">Create your studio</h1>
+        <p className="c-lede">One account for your templates and albums.</p>
+        <form onSubmit={onSubmit}>
+          <label>Name<input className="c-input" autoComplete="name" value={fullName} onChange={(e) => setFullName(e.target.value)} /></label>
+          <label>Email<input className="c-input" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></label>
+          <label>Password<input className="c-input" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8} /></label>
+          {error ? <p className="c-note err" role="alert">{error}</p> : null}
+          <button className="c-btn solid" type="submit" disabled={loading}>{loading ? "Creating…" : "Create account"}</button>
         </form>
+        <p className="alt">Already have an account? <a href="/login">Sign in</a></p>
       </main>
     </div>
   );

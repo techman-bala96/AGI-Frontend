@@ -1,4 +1,4 @@
-/* ===== Album Generation Intelligence · finishing room and studio polish =====
+/* ===== Album Intelligence · finishing room and studio polish =====
    Loaded after thoranam.css. Hairline chrome, generous spacing, 150-250ms motion. */
 :root{--ws:#0E0C0B;--ws2:#131110;--ws3:#191614;--hair:rgba(243,238,230,.08);--hair2:rgba(243,238,230,.14);--gold:#D9B26A;--t:.2s cubic-bezier(.22,1,.36,1)}
 
@@ -325,7 +325,7 @@
   .dash-stats div + div{padding-left:8px}
 }
 
-/* ---------- gambits ---------- */
+/* ---------- template sets ---------- */
 .gb-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;margin:26px 0 8px}
 .gb-source{display:inline-flex;padding:3px;border:1px solid var(--hair2);border-radius:12px;background:var(--ws2)}
 .gb-source button{height:36px;padding:0 14px;border-radius:9px;color:var(--muted);font-size:13px;display:flex;align-items:center;gap:8px;transition:background .18s var(--ease),color .18s var(--ease)}
@@ -633,3 +633,44 @@
 }
 .rs-inspector .slot-brief-fields legend{color:var(--paper)}
 .rs-inspector .slot-brief-fields fieldset label{color:var(--paper)}
+
+/* Template preview: show only the PSD design. A slot outline appears only while the cursor is over that slot. */
+.rule-sheet .rule-hit,
+.rule-sheet .rule-hit.on,
+.rule-sheet .rule-hit.brief{
+  background:transparent!important;
+  border:2px solid transparent!important;
+  border-style:solid!important;
+  box-shadow:none!important;
+  outline:none;
+  cursor:pointer;
+}
+.rule-sheet .rule-hit::after{
+  content:"";
+  position:absolute;
+  inset:0;
+  border:2px solid #F6B93B;
+  border-radius:2px;
+  box-shadow:0 0 0 1px rgba(20,17,15,.35),0 0 14px rgba(246,185,59,.45),inset 0 0 0 9999px rgba(246,185,59,.14);
+  opacity:0;
+  transform:scale(.985);
+  transition:opacity .22s ease,transform .22s ease;
+  pointer-events:none;
+}
+.rule-sheet .rule-hit:hover::after,
+.rule-sheet .rule-hit:focus-visible::after{opacity:1;transform:scale(1)}
+@media (prefers-reduced-motion:reduce){.rule-sheet .rule-hit::after{transition:none;transform:none}}
+
+/* Slot rules preview: hit areas follow the visible part of each slot, stacked in PSD order, so the top-most slot takes the hover and the click. */
+.rule-sheet svg.rule-hits{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.rule-sheet svg.rule-hits .rule-hit{fill:transparent;stroke:none;pointer-events:all;cursor:pointer;outline:none;transition:fill .22s ease,stroke .22s ease}
+.rule-sheet svg.rule-hits .rule-hit::after{content:none}
+/* v3: the hit path itself draws nothing; the highlight layer draws tint and own-edge outline. */
+.rule-sheet svg.rule-hits .rule-hl{opacity:0;transition:opacity .22s ease}
+.rule-sheet svg.rule-hits .rule-hl.on{opacity:1}
+.rule-sheet svg.rule-hits .rule-hl-tint{fill:rgba(246,185,59,.16);stroke:none}
+.rule-sheet svg.rule-hits .rule-hl-line{fill:none;stroke:#F6B93B;stroke-width:2px;vector-effect:non-scaling-stroke}
+@media (prefers-reduced-motion:reduce){.rule-sheet svg.rule-hits .rule-hl{transition:none}}
+@media (prefers-reduced-motion:reduce){.rule-sheet svg.rule-hits .rule-hit{transition:none}}
+
+/* Hover lights the highlight of the top-most slot under the cursor (same stacking as the hit paths). */

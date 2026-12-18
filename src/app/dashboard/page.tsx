@@ -3,158 +3,219 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { FlowShell } from "@/components/thoranam/FlowShell";
-import { dashboardCompleted, dashboardFailed, dashboardInProgress, listAlbumImages, listAlbumSheets, listFootage, listIdentities, mediaUrl } from "@/lib/api";
+import { dashboardCompleted, dashboardInProgress, me } from "@/lib/api";
 import { FLOW, hrefFor } from "@/lib/flow";
-import { albumStatus } from "@/lib/status";
+import { ADMIN_STEPS } from "@/components/thoranam/AdminShell";
 
-type Row = { id: number; title: string; status: string; sheet_count: number; progress_message?: string; output_pdf_url?: string };
+const STATUS: Record<string, string> = {
+  DRAFT: "Draft",
+  CONFIGURING: "Started",
+  CONFIGURING_TEMPLATE_SELECTED: "Template chosen",
+  CONFIGURING_BACKGROUND_SELECTED: "Template chosen",
+  READY_FOR_UPLOAD: "Ready for photos",
+  PROCESSING: "Filling",
+  AUTO_FILLED: "Filled",
+  REVIEW: "In review",
+  RENDERING: "Exporting",
+  COMPLETED: "Exported",
+  FAILED: "Needs attention",
+};
 
-function coverFor(title: string) {
-  const t = title.toLowerCase();
-  const hit = ["reception", "engagement", "baby-shower", "valaikappu", "birthday", "corporate", "maternity", "retirement", "upanayanam", "housewarming", "anniversary", "annaprasanam"]
-    .find((slug) => t.includes(slug.replace("-", " ")));
-  return `/covers/${hit || "wedding"}.jpg`;
+function statusLabel(status: string) {
+  const key = (status || "").toUpperCase();
+  if (STATUS[key]) return STATUS[key];
+  const words = key.replace(/^CONFIGURING_/, "").toLowerCase().replace(/_/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-export default function DashboardPage() {
+type Row = { id: number; title: string; status: string; sheet_count: number };
+
+type AlbumSizeOption = {
+  id: "15x28" | "12x36" | "12x30";
+  label: string;
+  subtitle: string;
+  badge: string;
+  ready: boolean;
+};
+
+const ALBUM_SIZES: AlbumSizeOption[] = [
+  {
+    id: "15x28",
+    label: "15 × 28 in",
+    subtitle: "Master Wedding Pack · 38 slots",
+    badge: "5 Master Templates · Ready",
+    ready: true,
+  },
+  {
+    id: "12x36",
+    label: "12 × 36 in",
+    subtitle: "Panoramic layflat spread",
+    badge: "Custom PSD Ready",
+    ready: false,
+  },
+  {
+    id: "12x30",
+    label: "12 × 30 in",
+    subtitle: "Classic studio spread",
+    badge: "Custom PSD Ready",
+    ready: false,
+  },
+];
+
+const STUDIO_EVENTS = [
+  { slug: "wedding", label: "Wedding" },
+  { slug: "reception", label: "Reception" },
+  { slug: "engagement", label: "Engagement" },
+  { slug: "birthday", label: "Birthday" },
+  { slug: "family", label: "Family" },
+] as const;
+
+export default function Dashboard() {
   const router = useRouter();
-  const [rows, setRows] = useState<Row[]>([]);
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [stats, setStats] = useState({ faces: 0, photos: 0, clips: 0, filled: 0, windows: 0 });
-  const [previews, setPreviews] = useState<string[]>([]);
+  const [albums, setAlbums] = useState<Row[] | null>(null);
+  const [admin, setAdmin] = useState(false);
+  const [selectedSize, setSelectedSize] = useState<AlbumSizeOption["id"]>("15x28");
+  const [selectedEvent, setSelectedEvent] = useState<string>("wedding");
 
   useEffect(() => {
-    (async () => {
-      try {
-        const [ip, done, failed] = await Promise.all([dashboardInProgress(), dashboardCompleted(), dashboardFailed()]);
-        const all = [...ip, ...done, ...failed];
-        setRows(all);
-        const first = all[0];
-        if (first) {
-          const [faces, photos, clips, sheets] = await Promise.all([
-            listIdentities(first.id).catch(() => []),
-            listAlbumImages(first.id).catch(() => []),
-            listFootage(first.id).catch(() => []),
-            listAlbumSheets(first.id).catch(() => []),
-          ]);
-          const slots = sheets.flatMap((sheet) => sheet.slots);
-          setStats({ faces: faces.length, photos: photos.length, clips: clips.length, filled: slots.filter((slot) => slot.preview_url).length, windows: slots.length });
-          setPreviews(photos.map((photo) => mediaUrl(photo.preview_url)).filter(Boolean).slice(0, 5));
-        }
-      } catch (e) {
-        const raw = e instanceof Error ? e.message : "";
-        setError(/failed to fetch|network|aborted/i.test(raw) ? "The studio could not reach the server. Check the connection and reload." : "Your albums could not be loaded. Reload to try again.");
-      } finally {
-        setLoading(false);
-      }
-    })();
+    Promise.all([dashboardInProgress().catch(() => []), dashboardCompleted().catch(() => [])])
+      .then(([a, b]) => setAlbums([...a, ...b] as Row[]))
+      .catch(() => setAlbums([]));
+    me().then((u) => setAdmin(u.role === "ADMIN")).catch(() => setAdmin(false));
   }, []);
 
-  const active = rows[0];
-  const open = stats.windows - stats.filled;
-  const reported = albumStatus(active?.status);
-  // An album that still has empty windows is not ready, whatever the job state says.
-  const status = open > 0 && ["ok", "bad"].includes(reported.tone)
-    ? { label: "Needs photos", tone: "warn" as const, detail: `${open} of ${stats.windows} windows still need a photo. Open the review to place them.` }
-    : reported;
-  const pct = stats.windows ? Math.round((stats.filled / stats.windows) * 100) : 0;
+  const isMasterReady = selectedSize === "15x28" && selectedEvent === "wedding";
+  const selectedSizeObj = ALBUM_SIZES.find((s) => s.id === selectedSize) || ALBUM_SIZES[0];
+  const selectedEventObj = STUDIO_EVENTS.find((e) => e.slug === selectedEvent) || STUDIO_EVENTS[0];
 
   return (
-    <FlowShell
-      step="studio"
-      albumId={active ? String(active.id) : null}
-      kicker="Studio"
-      headline="One studio for *every* Indian event, album and film."
-      lede="Pick the event, register the faces, choose a template from the catalog, then finish the album and the event film in the same place."
-    >
-      <div className="dash-cta">
-        <button className="btn primary" type="button" onClick={() => router.push("/events")}><span>Start a new event</span></button>
-        {active ? (
-          <button className="btn" type="button" onClick={() => router.push(hrefFor("template", active.id))}>Resume {active.title}</button>
-        ) : null}
+    <FlowShell step="studio" headline="Albums" lede="Start a new album or continue one in progress.">
+      <div className="c-actions" style={{ marginBottom: 24 }}>
+        <button className="c-btn solid" type="button" onClick={() => router.push(`/events?event=${selectedEvent}&size=${selectedSize}`)}>New album</button>
+        <button className="c-btn" type="button" onClick={() => router.push("/video-studio")}>Video Studio</button>
+        <button className="c-btn" type="button" onClick={() => router.push("/template-editor")}>Create a template</button>
+        {admin ? <button className="c-btn" type="button" onClick={() => router.push("/admin/template-sets/new")}>Upload template set</button> : null}
       </div>
 
-      {error ? <div className="state state-error" role="alert" style={{ marginTop: 18 }}><b>The studio could not load</b><span>{error}</span></div> : null}
-      {loading ? <div className="state loading-state dash-skel" aria-busy="true"><span>Opening the studio</span></div> : null}
+      <section className="c-card" data-testid="album-format-selector" style={{ marginBottom: 24 }}>
+        <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginBottom: 14 }}>
+          <div>
+            <h2 style={{ marginBottom: 4 }}>Album Format &amp; Event</h2>
+            <p className="sub" style={{ margin: 0 }}>
+              Choose your spread size and occasion. Start immediately with the 15 × 28 Master Wedding Pack or bring your studio&apos;s own PSD spreads.
+            </p>
+          </div>
+          <span className="c-tag ok">5 Master Templates · 38 Slots</span>
+        </div>
 
-      {!loading && !error && active ? (
-        <section className="dash-open" aria-label="Open album">
-          <div className="dash-photos">
-            {(previews.length ? previews : [coverFor(active.title)]).map((src, index) => (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img key={src} src={src} alt="" className={index === 0 ? "lead" : ""} />
+        <div className="c-grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: 12, marginBottom: 16 }}>
+          {ALBUM_SIZES.map((sz) => {
+            const active = selectedSize === sz.id;
+            return (
+              <button
+                key={sz.id}
+                type="button"
+                className={"c-tile" + (active ? " on" : "")}
+                onClick={() => setSelectedSize(sz.id)}
+                style={{ textAlign: "left", display: "flex", flexDirection: "column", gap: 6 }}
+              >
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, width: "100%" }}>
+                  <b>{sz.label}</b>
+                  <span className={"c-tag" + (sz.ready ? " ok" : "")} style={{ fontSize: 11 }}>{sz.badge}</span>
+                </div>
+                <small>{sz.subtitle}</small>
+              </button>
+            );
+          })}
+        </div>
+
+        <div style={{ marginBottom: 16 }}>
+          <div style={{ fontSize: 12, fontWeight: 600, color: "var(--muted)", marginBottom: 8, textTransform: "uppercase", letterSpacing: "0.05em" }}>
+            Event Type
+          </div>
+          <div className="c-chips" role="group" aria-label="Album event type">
+            {STUDIO_EVENTS.map((ev) => (
+              <button
+                key={ev.slug}
+                type="button"
+                className={"c-chip" + (selectedEvent === ev.slug ? " on" : "")}
+                onClick={() => setSelectedEvent(ev.slug)}
+              >
+                {ev.label}
+              </button>
             ))}
           </div>
-          <div className="dash-info">
-            <span className="rs-label">Open album</span>
-            <h2>{active.title}</h2>
-            <span className={`pill tone-${status.tone}`}>{status.label}</span>
-            <p>{status.detail}</p>
-            <div className="dash-meter" aria-label={`${stats.filled} of ${stats.windows} windows filled`}>
-              <div><b>{stats.filled}</b><span> / {stats.windows} windows filled</span></div>
-              <i><em style={{ width: `${pct}%` }} /></i>
-            </div>
-            <dl className="dash-stats">
-              <div><dt>Faces</dt><dd>{stats.faces}</dd></div>
-              <div><dt>Photos</dt><dd>{stats.photos}</dd></div>
-              <div><dt>Clips</dt><dd>{stats.clips}</dd></div>
-              <div><dt>Sheets</dt><dd>{active.sheet_count}</dd></div>
-            </dl>
-          </div>
-        </section>
-      ) : null}
-
-      {!loading && !error && !active ? (
-        <section className="dash-open empty">
-          <div className="dash-photos">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/covers/wedding.jpg" alt="" className="lead" />
-          </div>
-          <div className="dash-info">
-            <span className="rs-label">Your first album</span>
-            <h2>Nothing open yet</h2>
-            <p>Start an event. The catalog offers the spreads made for it, and the studio places the photos.</p>
-          </div>
-        </section>
-      ) : null}
-
-      <section className="sec">
-        <div className="sec-h"><h2 className="h2">The flow</h2><span className="muted mono" style={{ fontSize: 12 }}>{FLOW.length} steps · one studio</span></div>
-        <div className="flowline">
-          {FLOW.map((s, i) => (
-            <a key={s.id} className="rv" href={hrefFor(s.id, active?.id)}>
-              <b>{String(i + 1).padStart(2, "0")}</b>
-              <span>{s.label}</span>
-            </a>
-          ))}
         </div>
-      </section>
 
-      <section className="sec">
-        <div className="sec-h"><h2 className="h2">Your events</h2><span className="muted mono" style={{ fontSize: 12 }}>{rows.length} {rows.length === 1 ? "album" : "albums"}</span></div>
-        {loading ? <div className="state loading-state"><span>Gathering your events</span></div> : rows.length === 0 ? (
-          <div className="state empty-state"><b>No albums yet</b><span>Start an event. The catalog offers the templates that exist for it.</span></div>
+        {isMasterReady ? (
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", paddingTop: 12, borderTop: "1px solid var(--line)" }}>
+            <span style={{ fontSize: 13.5, color: "var(--muted)" }}>
+              Ready to design with the <b>15 × 28 Master Wedding Pack</b> (5 master spreads · 38 calibrated slots).
+            </span>
+            <button
+              type="button"
+              className="c-btn solid"
+              onClick={() => router.push("/events?event=wedding&size=15x28")}
+            >
+              Start 15 × 28 Wedding Album
+            </button>
+          </div>
         ) : (
-          <div className="dash-albums">
-            {rows.map((a) => {
-              const s = a.id === active?.id ? status : albumStatus(a.status);
-              const src = a.id === active?.id && previews[0] ? previews[0] : coverFor(a.title);
-              return (
-                <button key={a.id} className="dash-album" type="button" onClick={() => router.push(hrefFor(a.status === "FAILED" || a.status === "AUTO_FILLED" ? "template" : "events", a.id))}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={src} alt="" />
-                  <div>
-                    <span className={`pill tone-${s.tone}`}>{s.label}</span>
-                    <b>{a.title}</b>
-                    <small>{a.sheet_count} sheets</small>
-                  </div>
-                </button>
-              );
-            })}
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", paddingTop: 12, borderTop: "1px solid var(--line)" }}>
+            <span style={{ fontSize: 13.5, color: "var(--muted)" }}>
+              <b>{selectedSizeObj.label} · {selectedEventObj.label}</b> uses your studio&apos;s own layered <code>.psd</code> templates, or switch to the ready 15 × 28 Master Wedding Pack.
+            </span>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <button
+                type="button"
+                className="c-btn solid"
+                onClick={() => router.push(`/admin/template-sets/new?size=${selectedSize}&event=${selectedEvent}`)}
+              >
+                Upload {selectedSizeObj.label} PSD Templates
+              </button>
+              <button
+                type="button"
+                className="c-btn ghost"
+                onClick={() => {
+                  setSelectedSize("15x28");
+                  setSelectedEvent("wedding");
+                }}
+              >
+                Use 15 × 28 Master Pack
+              </button>
+            </div>
           </div>
         )}
       </section>
+
+      <div className="c-split" style={{ gridTemplateColumns: "minmax(0,1fr) 380px" }}>
+        <section className="c-card">
+          <h2>Your albums</h2>
+          {albums === null ? <p className="sub">Loading…</p> : albums.length === 0 ? <p className="sub" style={{ margin: 0 }}>No albums yet.</p> : (
+            <ul className="c-list">
+              {albums.map((a) => (
+                <li key={a.id}>
+                  <span className="grow">{a.title || "Untitled album"}</span>
+                  <span className="c-tag">{statusLabel(a.status)}</span>
+                  <a className="c-btn sm" href={hrefFor("templates", a.id)}>Open</a>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+        <section className="c-card" data-testid="flow-overview">
+          <h2>How it works</h2>
+          <p className="sub">Templates are set up once, then every album follows eight steps.</p>
+          <h3 className="c-section-title">Template setup</h3>
+          <ol style={{ margin: "0 0 16px", paddingLeft: 18, color: "var(--muted)", fontSize: 13.5, lineHeight: 1.8 }}>
+            {ADMIN_STEPS.map((s) => <li key={s}>{s}</li>)}
+          </ol>
+          <h3 className="c-section-title">Album</h3>
+          <ol style={{ margin: 0, paddingLeft: 18, color: "var(--muted)", fontSize: 13.5, lineHeight: 1.8 }}>
+            {FLOW.map((s) => <li key={s.id}>{s.label}</li>)}
+          </ol>
+        </section>
+      </div>
     </FlowShell>
   );
 }

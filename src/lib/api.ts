@@ -1,3 +1,5 @@
+import { deviceFingerprint, deviceInfo } from "./device";
+
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8001/api/v1";
 
 /** Turn an API path such as /api/v1/images/local/2 into a URL the browser can load. */
@@ -8,14 +10,24 @@ export function mediaUrl(url?: string | null): string {
   return `${origin}${url.startsWith("/") ? url : `/${url}`}`;
 }
 
+/** An upload URL the API hands back, as a same-origin path when it points at this API (the page only talks to its own origin). */
+export function sameOrigin(url: string): string {
+  try {
+    const u = new URL(url, typeof window === "undefined" ? "http://localhost" : window.location.href);
+    if (u.pathname.startsWith("/api/v1/")) return u.pathname + u.search;
+  } catch {}
+  return url;
+}
+
 function getToken(): string | null {
   if (typeof window === "undefined") return null;
   return localStorage.getItem("album_builder_token");
 }
 
-function authHeaders(): Record<string, string> {
+export function authHeaders(): Record<string, string> {
   const t = getToken();
-  return t ? { Authorization: `Bearer ${t}` } : {};
+  const fp = typeof window === "undefined" ? "" : deviceFingerprint();
+  return { ...(t ? { Authorization: `Bearer ${t}` } : {}), ...(fp ? { "X-Client-Fp": fp } : {}) };
 }
 
 // ----- Auth (Page 1) -----
@@ -23,16 +35,19 @@ export async function login(email: string, password: string): Promise<{ access_t
   const r = await fetch(`${API_BASE}/auth/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify({ email, password, fingerprint: deviceFingerprint(), ...deviceInfo() }),
+    credentials: "same-origin",
   });
   if (!r.ok) {
     const text = await r.text();
+    let detail = text;
     try {
       const j = JSON.parse(text);
-      throw new Error(j.detail || text);
+      if (j && typeof j.detail === "string") detail = j.detail;
     } catch {
-      throw new Error(text || "Login failed");
+      /* plain text */
     }
+    throw new Error(detail || "Login failed");
   }
   return r.json();
 }
@@ -60,10 +75,85 @@ export async function register(data: {
   return r.json();
 }
 
-export async function me(): Promise<{ id: number; email: string; full_name?: string; role?: string }> {
-  const r = await fetch(`${API_BASE}/auth/me`, { headers: authHeaders() });
+export async function logout(): Promise<void> {
+  try {
+    await fetch(`${API_BASE}/auth/logout`, { method: "POST", headers: authHeaders(), credentials: "same-origin" });
+  } finally {
+    if (typeof window !== "undefined") localStorage.removeItem("album_builder_token");
+  }
+}
+
+export async function getAccess(): Promise<{ email: string; activity_admin: boolean; restricted_host: boolean }> {
+  const r = await fetch(`${API_BASE}/auth/access`, { headers: authHeaders() });
   if (!r.ok) throw new Error("Not authenticated");
   return r.json();
+}
+
+export type ClientEventInput = { event: string; path?: string; duration_ms?: number; referrer?: string | null; detail?: Record<string, unknown> };
+
+export function sendClientEvents(events: ClientEventInput[]): void {
+  if (!events.length || !getToken()) return;
+  void fetch(`${API_BASE}/activity/events`, {
+    method: "POST",
+    keepalive: true,
+    headers: { "Content-Type": "application/json", ...authHeaders() },
+    body: JSON.stringify({ events, ...deviceInfo() }),
+  }).catch(() => undefined);
+}
+
+export type ActivityRow = Record<string, unknown>;
+
+export type ActivityFilters = { email?: string; category?: string; event?: string; session_id?: string; date_from?: string; date_to?: string; anonymous?: boolean; limit?: number; offset?: number };
+
+function activityQuery(f: ActivityFilters): string {
+  const q = new URLSearchParams();
+  Object.entries(f).forEach(([k, v]) => {
+    if (v !== undefined && v !== "" && v !== false) q.set(k, String(v));
+  });
+  const s = q.toString();
+  return s ? `?${s}` : "";
+}
+
+async function activityGet<T>(path: string): Promise<T> {
+  const r = await fetch(`${API_BASE}/admin/activity/${path}`, { headers: authHeaders() });
+  if (!r.ok) throw new Error((await r.text()) || "Request failed");
+  return r.json();
+}
+
+export const activityApi = {
+  events: (f: ActivityFilters) => activityGet<{ total: number; items: Array<ActivityRow> }>(`events${activityQuery(f)}`),
+  sessions: (f: ActivityFilters) => activityGet<{ items: Array<ActivityRow> }>(`sessions${activityQuery(f)}`),
+  alerts: () => activityGet<{ items: Array<ActivityRow>; delivery: string }>("alerts"),
+  summary: () => activityGet<{ last_24h: Record<string, number>; emails: string[] }>("summary"),
+  async downloadCsv(f: ActivityFilters): Promise<void> {
+    const r = await fetch(`${API_BASE}/admin/activity/export.csv${activityQuery(f)}`, { headers: authHeaders() });
+    if (!r.ok) throw new Error("Export failed");
+    const blob = await r.blob();
+    const cd = r.headers.get("Content-Disposition") || "";
+    const name = /filename="([^"]+)"/.exec(cd)?.[1] || "activity.csv";
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  },
+};
+
+type Me = { id: number; email: string; full_name?: string; role?: string };
+let meCache: { token: string; at: number; p: Promise<Me> } | null = null;
+
+/** The signed-in user. Shells, menus and pages share one request per page load (cached for 30 s per token). */
+export function me(): Promise<Me> {
+  const token = getToken() || "";
+  if (meCache && meCache.token === token && Date.now() - meCache.at < 30000) return meCache.p;
+  const p = (async () => {
+    const r = await fetch(`${API_BASE}/auth/me`, { headers: authHeaders() });
+    if (!r.ok) throw new Error("Not authenticated");
+    return r.json() as Promise<Me>;
+  })();
+  meCache = { token, at: Date.now(), p };
+  p.catch(() => { if (meCache?.p === p) meCache = null; });
+  return p;
 }
 
 // ----- Event types (Page 2) -----
@@ -466,6 +556,7 @@ export async function updateSlotAssignment(
     crop_data?: unknown;
     rotation?: number;
     filter_data?: unknown;
+    swap?: boolean;
   }
 ) {
   const r = await fetch(`${API_BASE}/slot-assignments/slots/${slotId}`, {
@@ -735,6 +826,9 @@ export type TemplateSet = {
   look: string;
   orientation: string;
   size: string;
+  categories?: string[];
+  visibility?: string;
+  owner_user_id?: number | null;
   created_by: number | null;
   created_at: string | null;
   published_at: string | null;
@@ -788,8 +882,10 @@ export async function createTemplateSet(input: {
   size: string;
   files: File[];
   archive?: File | null;
+  categories?: string[];
 }): Promise<TemplateSet> {
   const body = new FormData();
+  body.set("categories", (input.categories || []).join(","));
   body.set("name", input.name);
   body.set("event", input.event);
   body.set("look", input.look);
@@ -860,9 +956,12 @@ export type SlotRuleValues = {
 export type SlotRuleView = {
   slot_name: string;
   highlight: { x_pct: number; y_pct: number; w_pct: number; h_pct: number };
+  /** Visible part of the slot (own shape minus layers drawn above it), SVG path in canvas percent. */
+  visible?: { path: string; stack: number; hidden: boolean; outline?: string; shown?: string };
   read_from: string;
   effective: SlotRuleValues;
   field_sources: Record<string, string>;
+  layer_info?: LayerInfoView;
 };
 
 export type SlotRuleFile = {
@@ -889,6 +988,7 @@ export type SlotRulesDocument = {
     pose_types: string[];
     treatments: string[];
   };
+  layer_info_vocabulary?: LayerInfoVocabulary;
   extra_subject_tags: string[];
   files: SlotRuleFile[];
   problems: string[];
@@ -989,4 +1089,137 @@ export async function listRenderJobs(albumId: number) {
   return r.json() as Promise<
     Array<{ id: number; status: string; error_message?: string | null; output_pdf_url?: string | null }>
   >;
+}
+
+export type LayerInfoError = { field: string; message: string };
+export type LayerInfoRule = {
+  text: string;
+  none: boolean;
+  people: Array<{ role: string; relation: string | null }>;
+  objects: string[];
+  count: { min: number; max: number | null } | null;
+};
+export type LayerInfo = {
+  has_info: boolean;
+  base_name: string;
+  info_text: string | null;
+  placing: string | null;
+  rule: LayerInfoRule | null;
+  edit: { text: string; preset: string } | null;
+  canonical: string | null;
+  fields?: { placing: string | null; rule: string | null; edit: string | null };
+  errors: LayerInfoError[];
+  valid: boolean;
+  edited_at?: string;
+};
+export type LayerInfoView = {
+  psd: LayerInfo;
+  template_override: LayerInfo | null;
+  album_override: LayerInfo | null;
+  effective: LayerInfo;
+  source: "psd" | "template" | "album" | "none";
+};
+export type LayerInfoVocabulary = { roles: Array<{ key: string; label: string }>; edits: string[]; format: string };
+
+export class LayerInfoInvalid extends Error {
+  errors: LayerInfoError[];
+  constructor(errors: LayerInfoError[]) {
+    super(errors.map((e) => e.message).join(" "));
+    this.errors = errors;
+  }
+}
+
+/** Admin: change placing / rule / edit for one template slot. Applies to every album made from the set. */
+export async function saveSlotLayerInfo(
+  setId: number,
+  fileId: number,
+  slotName: string,
+  body: { placing?: string | null; rule?: string | null; edit?: string | null; reset?: boolean }
+): Promise<{ slot_name: string; version: number; layer_info: LayerInfoView }> {
+  const r = await fetch(
+    `${API_BASE}/admin/template-sets/${setId}/templates/${fileId}/slots/${encodeURIComponent(slotName)}/layer-info`,
+    { method: "PUT", headers: { "Content-Type": "application/json", ...authHeaders() }, body: JSON.stringify(body) }
+  );
+  if (r.status === 422) {
+    const data = await r.json().catch(() => null);
+    const errors = data?.detail?.errors;
+    if (Array.isArray(errors)) throw new LayerInfoInvalid(errors);
+  }
+  if (!r.ok) await readError(r);
+  return r.json();
+}
+
+
+/** Admin: file a set under an event and its categories. */
+export async function updateTemplateSetTags(setId: number, event: string, categories: string[]): Promise<TemplateSet> {
+  const r = await fetch(`${API_BASE}/admin/template-sets/${setId}/tags`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...authHeaders() },
+    body: JSON.stringify({ event, categories }),
+  });
+  if (!r.ok) await readError(r);
+  return r.json();
+}
+
+/** Ready sets for an event: admin sets plus this user's own private sets. Sets sharing more chosen categories come first. */
+export async function listReadyTemplateSets(event: string, categories: string[] = []): Promise<TemplateSet[]> {
+  const params = new URLSearchParams({ event, categories: categories.join(",") });
+  const r = await fetch(`${API_BASE}/template-sets/ready?${params}`, { headers: authHeaders() });
+  if (!r.ok) await readError(r);
+  return r.json();
+}
+
+/** Slot shapes and slot info of a ready set (user flow). */
+export async function getSetSlotLayout(setId: number): Promise<SlotRulesDocument> {
+  const r = await fetch(`${API_BASE}/template-sets/${setId}/slots`, { headers: authHeaders() });
+  if (!r.ok) await readError(r);
+  return r.json();
+}
+
+export type AlbumLayerInfoView = { slot_id: number; slot_name: string; template: LayerInfo; album_override: LayerInfo | null; effective: LayerInfo; source: "template" | "album" | "none" };
+
+/** In the panel's shape: template value as the base, album edit on top. */
+export function albumViewToPanel(v: AlbumLayerInfoView): LayerInfoView {
+  return { psd: v.template, template_override: null, album_override: v.album_override, effective: v.effective, source: v.source === "template" ? "psd" : v.source };
+}
+
+export async function getAlbumSlotLayerInfo(albumId: number, slotId: number): Promise<AlbumLayerInfoView> {
+  const r = await fetch(`${API_BASE}/albums/${albumId}/slots/${slotId}/layer-info`, { headers: authHeaders() });
+  if (!r.ok) await readError(r);
+  return r.json();
+}
+
+/** Change placing / rule / edit for this album only. */
+export async function saveAlbumSlotLayerInfo(
+  albumId: number,
+  slotId: number,
+  body: { placing?: string | null; rule?: string | null; edit?: string | null; reset?: boolean }
+): Promise<AlbumLayerInfoView> {
+  const r = await fetch(`${API_BASE}/albums/${albumId}/slots/${slotId}/layer-info`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...authHeaders() },
+    body: JSON.stringify(body),
+  });
+  if (r.status === 422) {
+    const data = await r.json().catch(() => null);
+    const errors = data?.detail?.errors;
+    if (Array.isArray(errors)) throw new LayerInfoInvalid(errors);
+  }
+  if (!r.ok) await readError(r);
+  return r.json();
+}
+
+/** Any signed-in user: upload PSDs as a new set. Admin sets are global; a user's set is private to them. */
+export async function createMyTemplateSet(input: {
+  name: string; event: string; categories?: string[]; files?: File[]; design?: unknown;
+}): Promise<TemplateSet> {
+  const body = new FormData();
+  body.set("name", input.name);
+  body.set("event", input.event);
+  body.set("categories", (input.categories || []).join(","));
+  for (const file of input.files || []) body.append("files", file);
+  if (input.design) body.set("design", JSON.stringify(input.design));
+  const r = await fetch(`${API_BASE}/template-sets/mine`, { method: "POST", headers: authHeaders(), body });
+  if (!r.ok) await readError(r);
+  return r.json();
 }

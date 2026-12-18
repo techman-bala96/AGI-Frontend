@@ -1,6 +1,6 @@
 "use client";
 
-/** Premium gold-stroke tool icons for Album Generation Intelligence editors. */
+/** Premium gold-stroke tool icons for Album Intelligence editors. */
 
 type IconProps = { className?: string; active?: boolean };
 

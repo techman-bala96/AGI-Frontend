@@ -28,7 +28,7 @@ function catalogKey(templateId: string) {
   return `agi_catalog_briefs_${templateId}`;
 }
 
-/** Catalog (Gambits) briefs have no album slot yet, so they stay on this device. */
+/** Template catalog briefs have no album slot yet, so they stay on this device. */
 export function loadCatalogBriefs(templateId: string): Record<string, SlotBriefEdit> {
   if (typeof window === "undefined") return {};
   try {
