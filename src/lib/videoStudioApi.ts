@@ -115,7 +115,14 @@ export type VideoProject = {
   custom_music_name?: string | null;
   director?: DirectorSettings;
   album_id?: number | null;
-  status: "draft" | "importing" | "analyzing" | "rendering" | "ready" | "error";
+  status: "draft" | "importing" | "queued" | "analyzing" | "rendering" | "ready" | "error";
+  queue_position?: number;
+  queue?: {
+    queue_position: number;
+    active_renders: number;
+    queued_renders: number;
+    max_concurrent_renders: number;
+  };
   progress: number;
   stage: string;
   error?: string | null;
@@ -286,6 +293,45 @@ export async function cleanRawCache(projectId: string): Promise<{ freed_bytes: n
   const res = await fetch(`${VS_BASE}/projects/${projectId}/raw-cache`, {
     method: "DELETE",
     headers: authHeaders(),
+  });
+  return parseJson(res);
+}
+
+export type VideoStudioStorage = {
+  active_projects: number;
+  rendered_films: number;
+  raw_bytes: number;
+  work_bytes: number;
+  output_bytes: number;
+  other_bytes: number;
+  total_bytes: number;
+  reclaimable_bytes: number;
+  max_age_hours: number;
+  queue: {
+    active_renders: number;
+    queued_renders: number;
+    max_concurrent_renders: number;
+    active_project_ids: string[];
+    queued_project_ids: string[];
+  };
+};
+
+export async function getVideoStorage(maxAgeHours = 24): Promise<VideoStudioStorage> {
+  const res = await fetch(`${VS_BASE}/storage?max_age_hours=${encodeURIComponent(String(maxAgeHours))}`, {
+    headers: authHeaders(),
+    cache: "no-store",
+  });
+  return parseJson(res);
+}
+
+export async function cleanupVideoStorage(opts?: {
+  max_age_hours?: number;
+  include_raw_cache?: boolean;
+}): Promise<{ freed_bytes: number; cleaned_projects: number; removed_files: number; storage: VideoStudioStorage }> {
+  const res = await fetch(`${VS_BASE}/storage/cleanup`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...authHeaders() },
+    body: JSON.stringify(opts || {}),
   });
   return parseJson(res);
 }

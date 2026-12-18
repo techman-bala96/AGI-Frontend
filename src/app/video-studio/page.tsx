@@ -7,7 +7,10 @@ import { Lockup } from "@/components/thoranam/Mark";
 import { AccountMenu } from "@/components/thoranam/AccountMenu";
 import {
   cleanRawCache,
+  cleanupVideoStorage,
   createVideoProject,
+  getVideoStorage,
+  type VideoStudioStorage,
   generateFilm,
   getVideoProject,
   getVideoStudioMeta,
@@ -70,6 +73,8 @@ export default function VideoStudioPage() {
   const [shots, setShots] = useState<TimelineShot[]>([]);
   const [timelineDirty, setTimelineDirty] = useState(false);
   const [directorOpen, setDirectorOpen] = useState(false);
+  const [studioStorage, setStudioStorage] = useState<VideoStudioStorage | null>(null);
+  const [cleaningStorage, setCleaningStorage] = useState(false);
   const [director, setDirector] = useState<DirectorSettings>({
     letterbox: false,
     grade_intensity: "cinematic",
@@ -85,12 +90,15 @@ export default function VideoStudioPage() {
     listVideoProjects()
       .then((rows) => setRecentProjects(rows.slice(0, 6)))
       .catch(() => setRecentProjects([]));
+    getVideoStorage()
+      .then((st) => setStudioStorage(st))
+      .catch(() => setStudioStorage(null));
   }, []);
 
   // Poll project while importing / analyzing / rendering
   useEffect(() => {
     if (!project) return;
-    if (!["importing", "analyzing", "rendering"].includes(project.status)) return;
+    if (!["importing", "queued", "analyzing", "rendering"].includes(project.status)) return;
     const timer = window.setInterval(async () => {
       try {
         const fresh = await getVideoProject(project.id);
@@ -103,6 +111,7 @@ export default function VideoStudioPage() {
           setOkMsg("Your Album Intelligence film is ready to preview and download.");
           setErrorMsg(null);
           listVideoProjects().then((rows) => setRecentProjects(rows.slice(0, 6))).catch(() => {});
+          getVideoStorage().then((st) => setStudioStorage(st)).catch(() => {});
         } else if (fresh.status === "error") {
           setErrorMsg(fresh.error || "Video processing failed. Please check your footage and try again.");
         }
@@ -310,6 +319,23 @@ export default function VideoStudioPage() {
     }
   }
 
+  async function handleStudioStorageCleanup() {
+    setCleaningStorage(true);
+    try {
+      const res = await cleanupVideoStorage({ max_age_hours: 24, include_raw_cache: false });
+      setStudioStorage(res.storage);
+      setOkMsg(
+        res.freed_bytes > 0
+          ? `Reclaimed ${formatBytes(res.freed_bytes)} of temporary studio cache. Rendered films remain intact.`
+          : "Studio temporary storage is already clean."
+      );
+    } catch (e) {
+      setErrorMsg(e instanceof Error ? e.message : "Could not clean temporary storage");
+    } finally {
+      setCleaningStorage(false);
+    }
+  }
+
   async function handleCleanRawCache() {
     if (!project) return;
     try {
@@ -337,7 +363,7 @@ export default function VideoStudioPage() {
     setPlayingTrackId(trackId);
   }
 
-  const isBusy = Boolean(project && ["importing", "analyzing", "rendering"].includes(project.status));
+  const isBusy = Boolean(project && ["importing", "queued", "analyzing", "rendering"].includes(project.status));
 
   return (
     <div className="vs-shell">
@@ -361,8 +387,34 @@ export default function VideoStudioPage() {
               adds animated editorial title cards, smooth slow-motion, colour grading, and beat-synced music.
             </p>
           </div>
-          {recentProjects.length > 0 ? (
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+            {studioStorage ? (
+              <div
+                className="vs-badge"
+                data-testid="vs-storage-pill"
+                style={{ display: "inline-flex", alignItems: "center", gap: 8, padding: "6px 10px" }}
+                title="Active render queue slots and studio disk usage"
+              >
+                <span>
+                  Queue {studioStorage.queue.active_renders}/{studioStorage.queue.max_concurrent_renders}
+                  {studioStorage.queue.queued_renders > 0 ? ` (+${studioStorage.queue.queued_renders} waiting)` : ""}
+                  {" · "}
+                  Storage {formatBytes(studioStorage.total_bytes)}
+                </span>
+                {studioStorage.reclaimable_bytes > 0 ? (
+                  <button
+                    type="button"
+                    className="vs-btn sm"
+                    disabled={cleaningStorage}
+                    onClick={() => void handleStudioStorageCleanup()}
+                    style={{ padding: "2px 8px", minHeight: 24, fontSize: 11 }}
+                  >
+                    {cleaningStorage ? "Cleaning…" : "Clean temp"}
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+            {recentProjects.length > 0 ? (
               <button
                 type="button"
                 className="vs-btn sm"
@@ -376,8 +428,8 @@ export default function VideoStudioPage() {
               >
                 + New Film
               </button>
-            </div>
-          ) : null}
+            ) : null}
+          </div>
         </section>
 
         {errorMsg ? <div className="vs-alert error" role="alert">{errorMsg}</div> : null}
@@ -710,8 +762,12 @@ export default function VideoStudioPage() {
 
               {project && (isBusy || project.status === "ready") ? (
                 <div className="vs-progress-wrap">
-                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, fontWeight: 600 }}>
-                    <span>{project.stage}</span>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, fontSize: 13, fontWeight: 600 }}>
+                    <span>
+                      {project.status === "queued" && (project.queue_position || 0) > 0
+                        ? `Queue #${project.queue_position} · ${project.stage}`
+                        : project.stage}
+                    </span>
                     <span>{project.progress}%</span>
                   </div>
                   <div className="vs-progress-bar">

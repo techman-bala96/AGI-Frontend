@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AdminShell } from "@/components/thoranam/AdminShell";
 import { FileReportList } from "@/components/thoranam/FileReport";
@@ -16,6 +16,14 @@ export default function NewTemplateSetPage() {
   const [name, setName] = useState("");
   const [orientation, setOrientation] = useState("landscape");
   const [size, setSize] = useState("15x28");
+
+  useEffect(() => {
+    const sp = new URLSearchParams(window.location.search);
+    const ev = (sp.get("event") || "").trim().toLowerCase();
+    const sz = (sp.get("size") || "").trim().toLowerCase();
+    if (ev && EVENT_OPTIONS.some((o) => o.slug === ev)) setEvent(ev);
+    if (sz) setSize(sz);
+  }, []);
   const [files, setFiles] = useState<File[]>([]);
   const [result, setResult] = useState<TemplateSet | null>(null);
   const [busy, setBusy] = useState(false);

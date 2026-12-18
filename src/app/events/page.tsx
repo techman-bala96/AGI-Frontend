@@ -18,7 +18,8 @@ function EventsInner() {
   const params = useSearchParams();
   const editId = params.get("albumId");
   const [rows, setRows] = useState<EventRow[]>([]);
-  const [slug, setSlug] = useState("wedding");
+  const initialEvent = (params.get("event") || "wedding").trim().toLowerCase();
+  const [slug, setSlug] = useState(initialEvent || "wedding");
   const [categories, setCategories] = useState<string[]>([]);
   const [title, setTitle] = useState("");
   const [error, setError] = useState("");
