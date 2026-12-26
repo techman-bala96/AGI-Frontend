@@ -364,7 +364,7 @@ export async function createIdentity(albumId: number, label: string, roleKey?: s
 }
 
 export async function listIdentities(albumId: number): Promise<
-  Array<{ id: number; album_id: number; label: string; role_key?: string | null; has_centroid: boolean; sample_image_ids?: unknown[] }>
+  Array<{ id: number; album_id: number; label: string; role_key?: string | null; has_centroid: boolean; sample_image_ids?: unknown[]; has_photo?: boolean; photo_preview?: string | null }>
 > {
   const r = await fetch(`${API_BASE}/albums/${albumId}/identities`, { headers: authHeaders() });
   if (!r.ok) throw new Error(await r.text());
@@ -407,6 +407,38 @@ export async function finalizeIdentityFromSamples(
 
 export async function deleteIdentity(albumId: number, identityId: number): Promise<{ message: string }> {
   const r = await fetch(`${API_BASE}/albums/${albumId}/identities/${identityId}`, {
+    method: "DELETE",
+    headers: authHeaders(),
+  });
+  if (!r.ok) await readError(r);
+  return r.json();
+}
+
+export type IdentityPhotoResult = {
+  id: number;
+  album_id: number;
+  label: string;
+  role_key?: string | null;
+  has_photo: boolean;
+  photo_preview?: string | null;
+};
+
+/** Save (or replace) the reference photo of a registered object or place. */
+export async function uploadIdentityPhoto(albumId: number, identityId: number, file: File): Promise<IdentityPhotoResult> {
+  const body = new FormData();
+  body.append("file", file, file.name || "photo.jpg");
+  const r = await fetch(API_BASE + "/albums/" + albumId + "/identities/" + identityId + "/photo", {
+    method: "POST",
+    headers: authHeaders(),
+    body,
+  });
+  if (!r.ok) await readError(r);
+  return r.json();
+}
+
+/** Remove the reference photo of a registered object or place, keeping the registration. */
+export async function deleteIdentityPhoto(albumId: number, identityId: number): Promise<IdentityPhotoResult> {
+  const r = await fetch(API_BASE + "/albums/" + albumId + "/identities/" + identityId + "/photo", {
     method: "DELETE",
     headers: authHeaders(),
   });

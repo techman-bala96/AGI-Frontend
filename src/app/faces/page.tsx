@@ -11,10 +11,18 @@ import {
   getIdentitySampleUploadUrl,
   listIdentities,
   sameOrigin,
+  uploadIdentityPhoto,
 } from "@/lib/api";
 import { PLACE_CATEGORIES, RELATION_LABELS, isPlace } from "@/lib/eventCategories";
 
-type Identity = { id: number; label: string; role_key?: string | null; has_centroid: boolean };
+type Identity = {
+  id: number;
+  label: string;
+  role_key?: string | null;
+  has_centroid: boolean;
+  has_photo?: boolean;
+  photo_preview?: string | null;
+};
 
 type FaceCard = {
   id: number;
@@ -45,6 +53,24 @@ function UploadIcon() {
       <path d="M12 16V4" />
       <path d="m7 9 5-5 5 5" />
       <path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" />
+    </svg>
+  );
+}
+
+function ImageIcon() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="3" y="5" width="18" height="14" rx="2.5" />
+      <circle cx="9" cy="10" r="1.6" />
+      <path d="m21 16-4.5-4.5L8 20" />
+    </svg>
+  );
+}
+
+function CloseIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+      <path d="M6 6l12 12M18 6 6 18" />
     </svg>
   );
 }
@@ -83,6 +109,10 @@ function RegisterInner() {
   const [detectError, setDetectError] = useState("");
   const [dragOver, setDragOver] = useState(false);
   const [removing, setRemoving] = useState<number | null>(null);
+
+  const placeFileRef = useRef<HTMLInputElement>(null);
+  const [placePhoto, setPlacePhoto] = useState<File | null>(null);
+  const [placePreview, setPlacePreview] = useState("");
 
   const load = useCallback(() => {
     if (!albumId) return;
@@ -124,14 +154,42 @@ function RegisterInner() {
     }
   }
 
+  function pickPlacePhoto(file: File | null | undefined) {
+    if (!file) return;
+    setPlacePhoto(file);
+    setPlacePreview((old) => {
+      if (old) URL.revokeObjectURL(old);
+      return URL.createObjectURL(file);
+    });
+    if (placeFileRef.current) placeFileRef.current.value = "";
+  }
+
+  function clearPlacePhoto() {
+    setPlacePhoto(null);
+    setPlacePreview((old) => {
+      if (old) URL.revokeObjectURL(old);
+      return "";
+    });
+  }
+
   async function addPlace(e: React.FormEvent) {
     e.preventDefault();
     if (!albumId || !place.trim()) return;
     setBusy(true);
     setError("");
+    setNotice("");
     try {
-      await createIdentity(Number(albumId), place.trim(), `place:${placeCat.toLowerCase()}`);
+      const created = await createIdentity(Number(albumId), place.trim(), `place:${placeCat.toLowerCase()}`);
+      if (placePhoto) {
+        try {
+          await uploadIdentityPhoto(Number(albumId), created.id, placePhoto);
+        } catch {
+          setError("Saved " + place.trim() + ", but its photo did not upload. Remove it and add it again with the photo.");
+        }
+      }
+      setNotice(place.trim() + " added.");
       setPlace("");
+      clearPlacePhoto();
       load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not register this place");
@@ -284,6 +342,31 @@ function RegisterInner() {
         .rf-del:disabled{opacity:.4;cursor:not-allowed}
         .rf-none{display:flex;gap:12px;align-items:center;margin-top:12px;padding:12px;border-radius:14px;background:#FBF4E8;border:1px solid #EBD9B6;color:#6E5326;font-size:13.5px}
         .rf-none img{width:56px;height:56px;object-fit:cover;border-radius:10px;flex:0 0 auto}
+        .rf-drop{padding:14px}
+        .rf-drop .rf-ico{width:44px;height:44px;border-radius:12px}
+        .ro-form{display:grid;grid-template-columns:96px minmax(0,1fr);gap:12px;align-items:stretch}
+        .ro-photo{min-width:0}
+        .ro-upload{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;width:96px;height:100%;min-height:96px;padding:8px;border:1.5px dashed rgba(67,56,202,.4);border-radius:14px;background:#F6F6FF;color:#4338CA;font-size:12.5px;font-weight:600;cursor:pointer;text-align:center}
+        .ro-upload:hover{border-color:#4338CA;background:#EEF0FF}
+        .ro-upload:disabled{opacity:.5;cursor:not-allowed}
+        .ro-preview{position:relative;width:96px;height:100%;min-height:96px;border-radius:14px;overflow:hidden;background:#eee;border:1px solid rgba(28,27,25,.1)}
+        .ro-preview img{width:100%;height:100%;object-fit:cover;display:block;position:absolute;inset:0}
+        .ro-clear{position:absolute;top:5px;right:5px;width:24px;height:24px;border-radius:50%;border:0;background:rgba(20,20,24,.7);color:#fff;display:grid;place-items:center;cursor:pointer}
+        .ro-change{position:absolute;left:0;right:0;bottom:0;border:0;padding:4px 0;background:rgba(20,20,24,.62);color:#fff;font-size:11.5px;font-weight:600;cursor:pointer}
+        .ro-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,120px);gap:8px;align-content:start;min-width:0}
+        .ro-fields .c-btn{grid-column:1 / -1}
+        .ro-thumb{flex:0 0 auto;width:40px;height:40px;border-radius:10px;object-fit:cover;background:#eee;display:block}
+        .ro-thumb-empty{display:grid;place-items:center;color:#a3a3ad;background:#f3f3f6;border:1px dashed rgba(28,27,25,.14)}
+        .ro-thumb-empty svg{width:18px;height:18px}
+        .rf-face.saved{align-items:center;padding:8px 12px}
+        .rf-face.saved img{width:52px;height:52px;border-radius:10px}
+        .rf-face.saved{grid-template-columns:52px minmax(0,1fr)}
+        @media (max-width:480px){
+          .ro-fields{grid-template-columns:minmax(0,1fr) auto}
+          .ro-fields .c-input{grid-column:1 / -1}
+          .ro-fields .c-btn{grid-column:auto;min-width:84px}
+          .ro-fields .c-select{padding:0 8px}
+        }
         @media (max-width:480px){
           .rf-faces{grid-template-columns:minmax(0,1fr)}
           .rf-drop{padding:14px}
@@ -296,7 +379,7 @@ function RegisterInner() {
       <div className="c-grid two" style={{ alignItems: "start" }}>
         <section className="c-card" data-testid="register-people">
           <h2>People</h2>
-          <p className="sub">Upload one person or a group photo. Faces are found automatically, then you name each person.</p>
+          <p className="sub">Upload a photo of one person or a group. Name each face found.</p>
 
           <button
             type="button"
@@ -310,8 +393,8 @@ function RegisterInner() {
           >
             <span className="rf-ico"><UploadIcon /></span>
             <span className="rf-txt">
-              <b>Upload photo (individual or group)</b>
-              <small>Tap to choose a photo or take one. Each face becomes a person you can name.</small>
+              <b>Upload photo</b>
+              <small>Individual or group</small>
             </span>
           </button>
           <input
@@ -334,7 +417,7 @@ function RegisterInner() {
             <div data-testid="face-results">
               <div className="rf-bar">
                 <b style={{ fontSize: 14 }}>
-                  {faces.length === 1 ? "1 face found. Name this person and register." : faces.length + " faces found. Name each person and register."}
+                  {faces.length === 1 ? "1 face found" : faces.length + " faces found"}
                 </b>
                 <button type="button" className="c-btn ghost sm" style={{ marginLeft: "auto" }} onClick={clearPicked}>Clear</button>
               </div>
@@ -378,7 +461,7 @@ function RegisterInner() {
               </div>
               {faces.length > 1 && openFaces.length > 0 ? (
                 <div className="rf-bar">
-                  <small style={{ color: "#6b6b76" }}>Faces you leave unnamed are not registered.</small>
+                  
                   <button type="button" className="c-btn solid" data-testid="register-all" disabled={busy || namedCount === 0} onClick={registerAllNamed}>
                     Register all named{namedCount ? " (" + namedCount + ")" : ""}
                   </button>
@@ -394,7 +477,7 @@ function RegisterInner() {
                 <img src={pickedPreview} alt="Uploaded photo" />
               ) : null}
               <div style={{ display: "grid", gap: 8, minWidth: 0 }}>
-                <span>{detectError || "No faces were found in this photo. Try a clearer photo where faces are visible, or use this photo as it is."}</span>
+                <span>{detectError || "No faces found in this photo."}</span>
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                   <button type="button" className="c-btn sm" onClick={() => fileRef.current?.click()}>Try another photo</button>
                   {pickedFile && !detectError ? <button type="button" className="c-btn sm" onClick={useWholePhoto}>Use this photo anyway</button> : null}
@@ -445,19 +528,51 @@ function RegisterInner() {
           </ul>
         </section>
         <section className="c-card" data-testid="register-places">
-          <h2>Objects & places</h2>
+          <h2>Objects &amp; places</h2>
           <p className="sub">Stage, mandapam, decor, venue or any object a slot needs.</p>
-          <form className="c-grid" style={{ gridTemplateColumns: "minmax(0,1fr) minmax(0,150px)", gap: 10 }} onSubmit={addPlace}>
-            <input className="c-input" placeholder="Name, e.g. Main stage" value={place} onChange={(e) => setPlace(e.target.value)} />
-            <select className="c-select" value={placeCat} onChange={(e) => setPlaceCat(e.target.value)}>
-              {PLACE_CATEGORIES.map((r) => <option key={r}>{r}</option>)}
-            </select>
-            <span />
-            <button className="c-btn solid" type="submit" disabled={busy || !place.trim() || !albumId}>Add</button>
+          <form className="ro-form" onSubmit={addPlace}>
+            <div className="ro-photo">
+              {placePreview ? (
+                <div className="ro-preview" data-testid="place-photo-preview">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={placePreview} alt="Selected photo" />
+                  <button type="button" className="ro-clear" aria-label="Remove selected photo" title="Remove photo" onClick={clearPlacePhoto}>
+                    <CloseIcon />
+                  </button>
+                  <button type="button" className="ro-change" onClick={() => placeFileRef.current?.click()}>Change</button>
+                </div>
+              ) : (
+                <button type="button" className="ro-upload" data-testid="place-upload" disabled={!albumId} onClick={() => placeFileRef.current?.click()}>
+                  <ImageIcon />
+                  <span>Upload photo</span>
+                </button>
+              )}
+              <input
+                ref={placeFileRef}
+                type="file"
+                accept="image/*"
+                hidden
+                data-testid="place-upload-input"
+                onChange={(e) => pickPlacePhoto(e.target.files?.[0])}
+              />
+            </div>
+            <div className="ro-fields">
+              <input className="c-input" placeholder="Name, e.g. Main stage" aria-label="Object or place name" value={place} onChange={(e) => setPlace(e.target.value)} />
+              <select className="c-select" aria-label="Type" value={placeCat} onChange={(e) => setPlaceCat(e.target.value)}>
+                {PLACE_CATEGORIES.map((r) => <option key={r}>{r}</option>)}
+              </select>
+              <button className="c-btn solid" type="submit" disabled={busy || !place.trim() || !albumId}>Add</button>
+            </div>
           </form>
-          <ul className="c-list" style={{ marginTop: 14 }}>
+          <ul className="c-list" style={{ marginTop: 14 }} data-testid="places-list">
             {places.map((p) => (
               <li key={p.id}>
+                {p.photo_preview ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img className="ro-thumb" src={p.photo_preview} alt={p.label} data-testid="place-thumb" />
+                ) : (
+                  <span className="ro-thumb ro-thumb-empty" aria-hidden="true"><ImageIcon /></span>
+                )}
                 <span className="grow">{p.label}</span>
                 <span className="c-tag">{pretty(p.role_key)}</span>
                 <button
