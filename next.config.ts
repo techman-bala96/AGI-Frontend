@@ -2,7 +2,6 @@ import type { NextConfig } from "next";
 
 // The API is served from the same origin under /api/v1 and proxied to the
 // backend inside the host, so the backend and template service are never public.
-const BACKEND = process.env.BACKEND_INTERNAL_URL || "http://127.0.0.1:8001";
 
 const CSP = [
   "default-src 'self'",
@@ -33,13 +32,8 @@ const nextConfig: NextConfig = {
   async redirects() {
     return [{ source: "/video", destination: "/video-studio", permanent: false }];
   },
-  async rewrites() {
-    return [
-      // Keep a trailing "/" so the API does not answer with a redirect to its internal address.
-      { source: "/api/v1/:path*/", destination: `${BACKEND}/api/v1/:path*/` },
-      { source: "/api/v1/:path*", destination: `${BACKEND}/api/v1/:path*` },
-    ];
-  },
+  // /api/v1/* is proxied at runtime by src/app/api/v1/[[...path]]/route.ts using
+  // BACKEND_INTERNAL_URL, so the backend address can be set after the build.
   async headers() {
     return [
       {
