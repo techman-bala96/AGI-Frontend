@@ -5,8 +5,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { getAlbum, me } from "@/lib/api";
 import { FLOW, hrefFor, stepIndex, type StepId } from "@/lib/flow";
-import { Lockup } from "./Mark";
-import { AccountMenu } from "./AccountMenu";
+import { AppHeader } from "./AppHeader";
 
 /** Page title. Words wrapped in *stars* used to be highlighted; the stars are dropped for a calm, single-colour title. */
 export function Headline({ text }: { text: string }) {
@@ -81,10 +80,10 @@ export function FlowShell({
   }
 
   return (
-    <div className="c-app">
+    <div className="c-app has-app-header">
+      {!bare && <AppHeader />}
       {!bare && (
         <aside className="c-rail">
-          <Lockup />
           {albumTitle ? (
             <div className="c-album">
               <small>Album</small>
@@ -106,13 +105,12 @@ export function FlowShell({
           </ol>
           <div className="c-rail-foot">
             {role === "ADMIN" ? <Link href="/admin/template-sets">Template admin</Link> : null}
-            <Link href="/video-studio">Video Studio</Link>
             <Link href="/dashboard">All albums</Link>
           </div>
         </aside>
       )}
       <div className="c-main">
-        <header className="c-top">
+        <header className="c-top c-stepbar">
           {idx >= 0 ? (
             <span className="c-crumb">
               Step {idx + 1} of {FLOW.length}
@@ -120,8 +118,6 @@ export function FlowShell({
             </span>
           ) : <span className="c-crumb"><b>Albums</b></span>}
           <span className="sp" />
-          <Link href="/video-studio" className="c-btn sm" style={{ marginRight: 6 }}>Video Studio</Link>
-          <AccountMenu />
         </header>
         <main className="c-page" id="studio-page" tabIndex={-1}>
           <div className="c-head">

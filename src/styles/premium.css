@@ -438,3 +438,54 @@ input[type=checkbox]{accent-color:var(--brand)}
 .opt-checks-go{font-weight:600;color:var(--brand);white-space:nowrap;min-height:32px;display:inline-flex;align-items:center}
 @media (max-width:700px){.opt-checks-list li{grid-template-columns:minmax(0,1fr) auto;gap:4px 12px}.opt-checks-tip{grid-column:1 / -1}}
 @media (max-width:560px){.fill-stats{grid-template-columns:repeat(3,minmax(0,1fr))!important}.fill-stats .c-stat b{font-size:24px}.fill-stats .c-stat{padding:12px}}
+
+/* ===== Unified top header: logo · Photo Album / Video Studio switcher · profile ===== */
+.app-header{position:sticky;top:0;z-index:50;grid-column:1 / -1;background:rgba(255,255,255,.92);backdrop-filter:saturate(180%) blur(22px);-webkit-backdrop-filter:saturate(180%) blur(22px);border-bottom:1px solid var(--line);padding:var(--safe-t) 0 0}
+.app-header-row{display:flex;align-items:center;gap:16px;min-height:60px;padding:8px calc(28px + var(--safe-r)) 8px calc(28px + var(--safe-l))}
+.app-header-row .sp{flex:1}
+.app-header .lockup{min-width:0;flex:none}
+.c-account{display:flex;align-items:center;flex:none}
+.app-switch{display:inline-flex;align-items:center;gap:3px;padding:3px;border-radius:999px;background:var(--ink3);border:1px solid var(--line);flex:none}
+.app-switch a{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:38px;padding:0 16px;border-radius:999px;font-size:13.5px;font-weight:600;color:var(--muted);white-space:nowrap;text-decoration:none;transition:background .25s var(--spring),color .25s var(--spring),box-shadow .25s var(--spring)}
+.app-switch a svg{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.app-switch a:hover{color:var(--paper)}
+.app-switch a.on{background:#fff;color:var(--brand);box-shadow:var(--shadow-1),0 0 0 1px rgba(67,56,202,.14)}
+.app-switch-mob{display:none}
+
+/* shell with the unified header */
+.c-app.has-app-header{grid-template-rows:auto minmax(0,1fr)}
+.c-app.has-app-header .c-rail{top:61px;height:calc(100dvh - 61px);padding-top:18px}
+.c-app.has-app-header .c-main{height:calc(100dvh - 61px)}
+.c-stepbar{min-height:48px}
+.c-stepbar .c-crumb{white-space:nowrap;align-items:baseline}
+.c-stepbar .c-crumb b{white-space:nowrap}
+
+/* profile menu: body portal, always above page content, solid surface */
+.c-menu{position:fixed;z-index:1000;background:#fff;backdrop-filter:none;-webkit-backdrop-filter:none;border:1px solid var(--line2);border-radius:14px;box-shadow:var(--shadow-3);max-width:calc(100vw - 24px)}
+
+@media (max-width:1100px){
+  .c-app.has-app-header{display:block}
+  .c-app.has-app-header .c-rail{display:flex;top:0;height:auto;position:relative;z-index:1;padding:10px calc(14px + var(--safe-r)) 10px calc(14px + var(--safe-l));border-bottom:1px solid var(--line);background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none}
+  .c-app.has-app-header .c-main{height:auto}
+  .c-stepbar{display:flex;position:relative;z-index:1;min-height:40px;padding:8px calc(16px + var(--safe-r)) 8px calc(16px + var(--safe-l));background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none;border-bottom:0}
+  .c-stepbar .c-crumb{font-size:13px;gap:8px}
+}
+@media (max-width:720px){
+  .app-header-row{min-height:56px;gap:10px;padding:8px calc(14px + var(--safe-r)) 4px calc(14px + var(--safe-l))}
+  .app-switch-desk{display:none}
+  .app-switch-mob{display:block;padding:4px calc(14px + var(--safe-r)) 10px calc(14px + var(--safe-l))}
+  .app-switch-mob .app-switch{display:flex;width:100%}
+  .app-switch-mob .app-switch a{flex:1 1 0;min-width:0;min-height:40px;padding:0 10px;font-size:13.5px}
+  .app-header .lockup .wm-1,.app-header .lockup .wm-2{font-size:16px}
+}
+@media (max-width:340px){
+  .app-switch-mob .app-switch a svg{display:none}
+}
+@media (max-width:420px){
+  /* Step 1 event cards stay a crisp 2-column grid on phones, as in the approved mobile layout */
+  .c-grid.four[data-testid="event-grid"]{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .c-grid.four[data-testid="event-grid"] > *{min-width:0}
+}
+/* Login / sign-up footer links: keep "Forgot password" together instead of splitting across lines */
+.c-auth-card .alt a{white-space:nowrap}
+.c-auth-card .alt{display:flex;flex-wrap:wrap;justify-content:center;gap:2px 6px}

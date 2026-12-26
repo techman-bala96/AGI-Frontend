@@ -30,6 +30,9 @@ const nextConfig: NextConfig = {
   generateEtags: false,
   // The API has routes that end in "/" (FastAPI); keep the path exactly as sent.
   skipTrailingSlashRedirect: true,
+  async redirects() {
+    return [{ source: "/video", destination: "/video-studio", permanent: false }];
+  },
   async rewrites() {
     return [
       // Keep a trailing "/" so the API does not answer with a redirect to its internal address.

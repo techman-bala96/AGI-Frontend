@@ -1,10 +1,8 @@
 "use client";
 
 import "@/styles/video-studio.css";
-import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { Lockup } from "@/components/thoranam/Mark";
-import { AccountMenu } from "@/components/thoranam/AccountMenu";
+import { AppHeader } from "@/components/thoranam/AppHeader";
 import {
   cleanRawCache,
   cleanupVideoStorage,
@@ -367,15 +365,7 @@ export default function VideoStudioPage() {
 
   return (
     <div className="vs-shell">
-      <header className="vs-topbar">
-        <Lockup />
-        <nav className="vs-mode-switch" aria-label="Studio workspace">
-          <Link href="/dashboard">Photo Albums</Link>
-          <Link href="/video-studio" className="active">Video Studio</Link>
-        </nav>
-        <span style={{ flex: 1 }} />
-        <AccountMenu />
-      </header>
+      <AppHeader />
 
       <main className="vs-main">
         <section className="vs-hero">
