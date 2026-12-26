@@ -405,6 +405,15 @@ export async function finalizeIdentityFromSamples(
   return r.json();
 }
 
+export async function deleteIdentity(albumId: number, identityId: number): Promise<{ message: string }> {
+  const r = await fetch(`${API_BASE}/albums/${albumId}/identities/${identityId}`, {
+    method: "DELETE",
+    headers: authHeaders(),
+  });
+  if (!r.ok) await readError(r);
+  return r.json();
+}
+
 // ----- Slot rules (Page 6) -----
 export async function createSlotRule(data: {
   slot_id: number;
@@ -674,7 +683,8 @@ export async function completeMultipart(
 }
 
 export async function detectFaces(albumId: number, file: File): Promise<{
-  faces: Array<{ x: number; y: number; width: number; height: number }>;
+  faces: Array<{ id?: number; index?: number; x: number; y: number; width: number; height: number; crop?: string }>;
+  count?: number;
   key: string;
   playback_url?: string;
 }> {
